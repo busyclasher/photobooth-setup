@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Receipt Booth</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/booth.js"></script>
+</head>
+<body>
+  <main>
+    <header><p class="wordmark">Receipt Booth</p><button id="settings-button" class="secondary">Operator settings</button></header>
+    <section id="welcome">
+      <h1 id="event-heading">Receipt Booth</h1>
+      <p>Four poses. One receipt.</p>
+      <button id="start">Start</button>
+    </section>
+    <section id="capture" hidden aria-label="Camera">
+      <div class="viewfinder">
+        <video id="camera" autoplay muted playsinline hidden></video>
+        <canvas id="demo-preview" width="640" height="400" hidden></canvas>
+        <strong id="count"></strong>
+      </div>
+      <div class="actions"><span id="shot"></span><button id="cancel" class="secondary">Cancel</button></div>
+    </section>
+    <section id="review" hidden aria-label="Receipt preview">
+      <div>
+        <h1 id="review-title">Choose your frame</h1>
+        <fieldset id="frames">
+          <legend>Frame</legend>
+          <label><input type="radio" name="frame" value="stamp"> Postage Stamp</label>
+          <label><input type="radio" name="frame" value="film"> Classic Film</label>
+          <label><input type="radio" name="frame" value="ticket"> Event Ticket</label>
+        </fieldset>
+        <div class="actions">
+          <button id="print-button">Print receipt</button>
+          <a id="download" download="photo-receipt.png">Download PNG</a>
+          <button id="retake" class="secondary">Retake</button>
+          <button id="done" class="secondary">Done</button>
+        </div>
+      </div>
+      <canvas id="receipt" aria-label="Black-and-white photo receipt" width="1152" height="2400"></canvas>
+    </section>
+    <p id="status" role="status"></p>
+  </main>
+  <dialog id="settings">
+    <form method="dialog">
+      <h2>Operator settings</h2>
+      <label>Event name <input id="event-name" maxlength="36"></label>
+      <label>Default frame
+        <select id="default-frame">
+          <option value="stamp">Postage Stamp</option>
+          <option value="film">Classic Film</option>
+          <option value="ticket">Event Ticket</option>
+        </select>
+      </label>
+      <label>Camera <select id="camera-choice"><option value="">System default</option></select></label>
+      <label>Seconds per pose <input id="seconds" type="number" required min="1" max="10"></label>
+      <label>Print contrast <input id="contrast" type="range" min="0.7" max="1.8" step="0.1"></label>
+      <label class="check"><input id="demo" type="checkbox"> Demo mode</label>
+      <p id="printer-status"></p>
+      <div class="actions">
+        <button value="save">Save</button>
+        <button type="button" id="calibrate" class="secondary">Calibration strip</button>
+        <button value="cancel" formnovalidate class="secondary">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
