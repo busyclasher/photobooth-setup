@@ -2,6 +2,12 @@
 
 An offline browser kiosk for a Mac, webcam and 80 mm thermal receipt printer. Guests take four timed poses, preview their photos in three frames, and print a receipt or download a PNG.
 
+## Hosted on Vercel
+
+Open the production URL shown on the project's **Deployments** page in Vercel. The hosted booth uses HTTPS for camera access, processes photos on the device, and offers PNG download and **Open print dialog**. Demo mode works without a camera.
+
+To deploy, import this repository in Vercel with the repository root as the project directory. The checked-in configuration uses **Other**, skips the build, and publishes `public/`. The local Node.js service stays on the Mac with the thermal printer.
+
 ## Run locally
 
 Install Node.js 20 or newer, then run:

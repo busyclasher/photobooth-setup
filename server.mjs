@@ -107,7 +107,7 @@ const server = createServer(async (request, response) => {
   if (request.method !== 'GET' || !Object.hasOwn(routes, request.url)) return json(404, { error: 'Page not found.' });
   const [file, contentType] = routes[request.url];
   try {
-    const content = await readFile(new URL(file, import.meta.url));
+    const content = await readFile(new URL(`./public/${file}`, import.meta.url));
     response.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': 'no-store' });
     response.end(content);
   } catch {

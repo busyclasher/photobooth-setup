@@ -386,7 +386,12 @@ setInterval(() => {
   if (stage === 'review' && !printing && Date.now() - lastAction > 120000) reset();
 }, 1000);
 applySettings();
-fetch('/settings').then(response => response.json()).then(options => {
-  printer = options;
-  applySettings();
-}).catch(() => {});
+if (location.protocol === 'http:' && location.hostname === '127.0.0.1') {
+  fetch('/settings').then(response => {
+    if (!response.ok) throw new Error('Local printer settings unavailable.');
+    return response.json();
+  }).then(options => {
+    printer = options;
+    applySettings();
+  }).catch(() => {});
+}
