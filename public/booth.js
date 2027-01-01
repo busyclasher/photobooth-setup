@@ -1,3 +1,4 @@
+import { checkCode, drawCode, upload } from './phone-pickup.js';
 import { createNoteSession } from './note-session.js';
 import { SHEET, callBridgeFrames, messageFrame, packRaster, receiptHeight, renderReceipt, templates } from './receipt.js';
 
@@ -32,7 +33,7 @@ const presets = {
 };
 const defaultSettings = {
   preset: 'callbridge', ...presets.callbridge.copy, profiles: {},
-  camera: '', seconds: 3, contrast: 1.1, demo: false, flash: true,
+  camera: '', seconds: 3, contrast: 1.1, demo: false, flash: true, pickupCode: '',
 };
 const capturedTime = 1100;
 const idleLimit = 180000;
@@ -79,6 +80,10 @@ if (!savedSettings?.frameOrder && savedSettings?.frames?.length === originalFram
 config = normalizeFrames(config);
 
 let printer = { directPrint: false, width: SHEET.width };
+// The booth on the Mac sends photos to the hosted site, because phones can't open a local address.
+let pickupSite = location.origin;
+const pickupLinks = new Map();
+const phoneDialog = byId('phone-dialog');
 let stream;
 let photos = [];
 let session = 0;
@@ -142,6 +147,9 @@ function clearSession() {
   guestMessage = '';
   calibration = false;
   queuedFrames.clear();
+  pickupLinks.clear();
+  phoneDialog.close();
+  byId('phone-code').width = 1;
   activeFrame = undefined;
   sessionThumbnails.clear();
   receipt.width = 1;
@@ -508,8 +516,65 @@ function showReview(focusTarget) {
   byId('retake').hidden = calibration;
   printButton.textContent = printer.directPrint ? 'Print receipt' : 'Print…';
   printButton.disabled = printing || queuedFrames.has(printKey());
+  byId('phone-button').hidden = calibration || !config.pickupCode;
   prepareDownload();
   (focusTarget || (calibration ? printButton : changeFrame)).focus();
+}
+
+function showPhoneDialog() {
+  const link = pickupLinks.get(printKey());
+  const code = byId('phone-code');
+  code.hidden = !link;
+  if (link) drawCode(code, link);
+  byId('phone-title').textContent = link ? 'Scan to get your photo' : 'Get it on your phone';
+  byId('phone-note').textContent = link
+    ? 'Point your phone’s camera at the code, then save your photo. The link works for 24 hours.'
+    : 'We’ll lock your photo and upload it, so only your QR code can open it. The link works for 24 hours.';
+  byId('phone-make').hidden = Boolean(link);
+  byId('phone-status').textContent = '';
+  if (!phoneDialog.open) phoneDialog.showModal();
+  byId(link ? 'phone-close' : 'phone-make').focus();
+}
+
+async function makePhoneLink() {
+  const make = byId('phone-make');
+  const current = session;
+  const key = printKey();
+  make.disabled = true;
+  byId('phone-status').textContent = 'Making your QR code…';
+  try {
+    const link = await upload({
+      site: pickupSite, code: config.pickupCode, canvas: receipt,
+      details: { event: config.event, theme: config.preset, message: guestMessage },
+    });
+    if (current !== session) return;
+    pickupLinks.set(key, link);
+    lastAction = Date.now();
+    if (phoneDialog.open && key === printKey()) showPhoneDialog();
+  } catch (error) {
+    if (current !== session) return;
+    byId('phone-status').textContent = error.status === 401
+      ? 'Phone pickup isn’t set up right. Ask the booth host for help.'
+      : 'That didn’t work. Check the booth’s internet connection, then try again.';
+  } finally {
+    make.disabled = false;
+  }
+}
+
+byId('phone-button').onclick = showPhoneDialog;
+byId('phone-make').onclick = makePhoneLink;
+byId('phone-close').onclick = () => phoneDialog.close();
+
+async function confirmPickupCode() {
+  const code = config.pickupCode;
+  let text = 'Phone pickup is on.';
+  try {
+    await checkCode(pickupSite, code);
+  } catch (error) {
+    text = error.status === 401 ? 'That phone pickup code isn’t right. Check it in Operator settings.'
+      : 'Phone pickup can’t be reached. Check the internet connection.';
+  }
+  if (stage === 'welcome' && code === config.pickupCode) status.textContent = text;
 }
 
 async function print() {
@@ -674,6 +739,7 @@ byId('settings-button').onclick = async () => {
   byId('seconds').value = config.seconds;
   byId('contrast').value = config.contrast;
   byId('demo').checked = config.demo;
+  byId('pickup-code').value = config.pickupCode;
   const camera = byId('camera-choice');
   camera.replaceChildren(new Option('System default', ''));
   if (config.camera) camera.add(new Option('Previously selected camera', config.camera));
@@ -710,9 +776,12 @@ settingsDialog.addEventListener('close', () => {
     seconds: Number(byId('seconds').value),
     contrast: Number(byId('contrast').value),
     demo: byId('demo').checked,
+    pickupCode: byId('pickup-code').value.trim(),
   };
   try { localStorage.setItem('receipt-booth-settings', JSON.stringify(config)); } catch {}
   applySettings();
+  status.textContent = '';
+  if (config.pickupCode) confirmPickupCode();
 });
 byId('calibrate').onclick = async () => {
   settingsDialog.close();
@@ -746,6 +815,8 @@ setInterval(() => {
     reset();
     return;
   }
+  // The dialog covers the warning, so it closes. The same code comes back when the guest reopens it.
+  if (warn && phoneDialog.open) phoneDialog.close();
   if (warn) byId('idle-seconds').textContent = `${Math.ceil(left / 1000)} s`;
   // Keep the button in place while it has focus so a key press can finish on it.
   if (warn || document.activeElement !== byId('keep-photos')) idleBanner.hidden = !warn;
@@ -759,6 +830,7 @@ if (location.protocol === 'http:' && location.hostname === '127.0.0.1') {
     return response.json();
   }).then(options => {
     printer = options;
+    pickupSite = options.pickupSite;
     if (stage === 'review' && !printing) showReview();
     applySettings();
   }).catch(() => {});

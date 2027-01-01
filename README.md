@@ -4,9 +4,9 @@ An offline browser kiosk for a Mac, webcam and 80 mm thermal receipt printer. Gu
 
 ## Hosted on Vercel
 
-Open [Receipt Booth on Vercel](https://photobooth-setup.vercel.app/). The hosted booth uses HTTPS for camera access, processes photos on the device, and offers PNG download and **Print…**. Demo mode works without a camera.
+Open [Receipt Booth on Vercel](https://photobooth-setup.vercel.app/). The hosted booth uses HTTPS for camera access, processes photos on the device, and offers PNG download and **Print…**. Photos are uploaded only if you turn on [phone pickup](#phone-pickup) and a guest asks for a QR code. Demo mode works without a camera.
 
-To deploy, import this repository in Vercel with the repository root as the project directory. The checked-in configuration uses **Other**, skips the build, and publishes `public/`. The local Node.js service stays on the Mac with the thermal printer.
+To deploy, import this repository in Vercel with the repository root as the project directory. The checked-in configuration uses **Other**, skips the build, and publishes `public/`. The one function, `api/photo.js`, is for phone pickup. The local Node.js service stays on the Mac with the thermal printer.
 
 ## Run locally
 
@@ -45,6 +45,16 @@ Edit the messages in `public/messages.js`. Keep each one to 60 characters or few
 
 Hand tracking runs on the device with MediaPipe, stored in `public/vendor/mediapipe` (about 19 MB, loaded only for this session style). Read the note in that folder before upgrading it: later releases send usage metrics to Google.
 
+## Phone pickup
+
+Guests can tap **Get it on my phone** on the review screen and scan a QR code to save their receipt. It is off until you enter the **Phone pickup code** in **Operator settings**, once per booth browser. Leave it empty to keep every photo on the device. The booth needs the internet for this, including when it runs on the Mac.
+
+- Nothing is uploaded until the guest chooses **Make my QR code**.
+- The booth encrypts the photo first. The key is only in the QR code, after the `#`, which browsers do not send to the server. Anyone with the code or link can open the photo.
+- The link stops working after 24 hours. Vercel deletes the encrypted file at the first UTC midnight after that, so within 48 hours.
+
+On Vercel it needs a private Blob store connected to the project and a `PICKUP_CODE` environment variable. To change the code, update that variable, redeploy, and enter the new code at each booth. The local booth uploads to the hosted site; set `BOOTH_PICKUP_SITE` to use a different address. QR codes are drawn with [uqr](https://github.com/unjs/uqr) 0.1.3, stored in `public/vendor/uqr`.
+
 ## Working without sound or flash
 
 The booth plays no audio. Guests see a countdown, a photo number and a **Captured** message for each shot. They can tick **No screen flash** for their session, or the operator can turn off **Capture flash** for everyone. The flash also stays off when the device asks for reduced motion.
@@ -65,4 +75,4 @@ With no queue configured, **Print…** opens browser printing. Select the therma
 
 ## Session handling
 
-The app keeps guest images and their message in memory and clears them on Done, Retake or after three idle minutes on the review screen. A countdown with a **Keep my photos** button appears for the last minute. Downloads and print jobs are handled by the operating system. The print service listens only on `127.0.0.1`. Phone QR pickup is a future milestone.
+The app keeps guest images and their message in memory and clears them on Done, Retake or after three idle minutes on the review screen. A countdown with a **Keep my photos** button appears for the last minute. Downloads and print jobs are handled by the operating system. The print service listens only on `127.0.0.1`. Photos a guest sends to their phone follow the rules in [Phone pickup](#phone-pickup).

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" data-theme="callbridge">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Your photo</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/pickup.css">
+  <script type="module" src="/pickup.js"></script>
+</head>
+<body>
+  <main class="pickup">
+    <h1 id="pickup-title">Your photo</h1>
+    <p id="pickup-status" role="status">Getting your photo…</p>
+    <div id="pickup-ready" hidden>
+      <div class="actions">
+        <a id="pickup-save" class="primary">Save photo</a>
+        <button id="pickup-share" class="outline" hidden>Share…</button>
+      </div>
+      <p class="pickup-hint">You can also press and hold the photo to save it.</p>
+      <img id="pickup-photo" alt="Your photo receipt">
+      <p class="pickup-hint">Save it now. This link stops working 24 hours after it was made.</p>
+    </div>
+    <button id="pickup-retry" class="outline" hidden>Try again</button>
+  </main>
+</body>
+</html>
