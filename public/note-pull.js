@@ -1,4 +1,4 @@
-// How the note moves and when it tears. No drawing and no DOM, so it can be tested on its own.
+// How the cookie (`note`) moves and when it breaks. No drawing and no DOM, so it can be tested on its own.
 // Positions are in stage pixels. A grip is the point where a hand, finger or key press holds one side.
 
 export const TIES = 12;
@@ -67,8 +67,8 @@ export function createPull() {
         // Stay low on the picture so the note never covers a face.
         y: clamp((a.y + b.y) / 2, home.top, home.bottom),
         angle: clamp(Math.atan2(dy, dx), -0.38, 0.38),
-        // Resistance: the paper gives less and less as the pull gets stronger.
-        spread: home.travel * 0.72 * (1 - Math.exp(-1.5 * strain)),
+        // A cookie is stiff: it barely gives until the crack runs, then the halves come apart with it.
+        spread: home.travel * (0.02 * Math.min(1, strain) + 0.5 * (note.broken / TIES) ** 1.5 * (1 - Math.exp(-1.5 * strain))),
       };
     }
     for (const key of ['x', 'y', 'angle', 'spread']) {
@@ -85,12 +85,13 @@ export function createPull() {
     note.tension = clamp(pull / home.travel, 0, 1.4);
 
     const events = [];
-    if (!halfway && note.tension >= 0.5) { halfway = true; events.push('half'); }
-    // The perforation goes one tie at a time. Torn ties stay torn, so a second try is easier.
+    // The crack runs one step (`tie`) at a time and never heals, so a second try is easier.
     if (note.tension > 0.34) {
       tearing += dt * 20 * ((note.tension - 0.34) / 0.66) ** 1.3;
       while (tearing >= 1 && note.broken < TIES) { tearing--; note.broken++; events.push('tie'); }
     }
+    // The mid-crack photo waits until the crack is easy to see.
+    if (!halfway && note.broken >= TIES / 2) { halfway = true; events.push('half'); }
     if (note.broken >= TIES) { note.torn = true; events.push('torn'); }
     return events;
   }

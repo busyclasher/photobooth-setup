@@ -40,7 +40,7 @@ function show({ details, photo }) {
   const image = byId('pickup-photo');
   const save = byId('pickup-save');
   image.src = save.href = URL.createObjectURL(photo);
-  if (details.message) image.alt = `Your photo receipt. Your message: ${details.message}`;
+  if (details.message) image.alt = `Your photo receipt. Your fortune: ${details.message}`;
   save.download = 'photo-booth.jpg';
   const file = new File([photo], 'photo-booth.jpg', { type: 'image/jpeg' });
   const share = byId('pickup-share');

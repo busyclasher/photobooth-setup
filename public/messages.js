@@ -1,4 +1,4 @@
-// The wishes guests can open: a small fortune for the year, then a twist. Keep each one to 60 characters or fewer.
+// What's inside the cookies: a small fortune for the year, then a twist. Keep each one to 60 characters or fewer.
 export const messages = [
   'This year, your food arrives first. Every single time.',
   'A long-lost friend will text. So will their dog.',
