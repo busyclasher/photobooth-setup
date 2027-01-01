@@ -10,6 +10,7 @@ const allowedHeights = [624, 1200];
 if (!Number.isInteger(width) || width < 320 || width > 640 || width % 8) {
   throw new Error("BOOTH_PRINT_DOTS must be a multiple of 8 between 320 and 640.");
 }
+const pickupSite = process.env.BOOTH_PICKUP_SITE || 'https://photobooth-setup.vercel.app';
 const host = '127.0.0.1';
 const origin = `http://${host}:${port}`;
 const routes = {
@@ -20,7 +21,9 @@ const routes = {
   '/callbridge-logo.png': ['callbridge-logo.png', 'image/png'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/note.css': ['note.css', 'text/css; charset=utf-8'],
-  ...Object.fromEntries(['note-session', 'note-pull', 'note-art', 'messages', 'hands', 'hands-worker']
+  '/pickup.css': ['pickup.css', 'text/css; charset=utf-8'],
+  '/vendor/uqr/uqr.mjs': ['vendor/uqr/uqr.mjs', 'text/javascript; charset=utf-8'],
+  ...Object.fromEntries(['note-session', 'note-pull', 'note-art', 'messages', 'hands', 'hands-worker', 'phone-pickup', 'locker']
     .map(name => [`/${name}.js`, [`${name}.js`, 'text/javascript; charset=utf-8']])),
   ...Object.fromEntries([
     ['vision_bundle.mjs', 'text/javascript; charset=utf-8'],
@@ -93,7 +96,7 @@ const server = createServer(async (request, response) => {
     response.end(JSON.stringify(payload));
   };
   if (request.headers.host !== `${host}:${port}`) return json(403, { error: 'Use the local booth address.' });
-  if (request.method === 'GET' && request.url === '/settings') return json(200, { directPrint: Boolean(printer), width, height: 1200 });
+  if (request.method === 'GET' && request.url === '/settings') return json(200, { directPrint: Boolean(printer), width, height: 1200, pickupSite });
   if (request.method === 'POST' && request.url === '/print') {
     if (request.headers.origin !== origin) return json(403, { error: 'Print requests must come from the booth.' });
     if (!printer) return json(503, { error: 'The booth printer is not configured.' });

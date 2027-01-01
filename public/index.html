@@ -8,6 +8,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/note.css">
+  <link rel="stylesheet" href="/pickup.css">
   <style id="print-page" media="print">@page { size: 80mm 150mm; margin: 0; }</style>
   <script type="module" src="/booth.js"></script>
 </head>
@@ -101,6 +102,7 @@
         <p id="print-status" role="status"></p>
         <div class="actions">
           <button id="print-button" class="primary">Print receipt</button>
+          <button id="phone-button" class="outline" hidden>Get it on my phone</button>
           <a id="download" class="outline" download="photo-receipt.png">Download PNG</a>
           <button id="retake" class="quiet">Retake</button>
           <button id="done" class="quiet">Done</button>
@@ -149,6 +151,8 @@
         <label>Seconds per pose <input id="seconds" type="number" required min="1" max="10"></label>
         <label>Print contrast <input id="contrast" type="range" min="0.7" max="1.8" step="0.1"></label>
       </div>
+      <label>Phone pickup code <input id="pickup-code" type="password" autocomplete="off" spellcheck="false" aria-describedby="pickup-hint"></label>
+      <p id="pickup-hint" class="setting-hint">Lets guests get their photo with a QR code. It needs the internet. Leave this empty to keep every photo on this device.</p>
       <label class="check"><input id="flash-setting" type="checkbox"> Capture flash</label>
       <label class="check"><input id="demo" type="checkbox"> Demo mode</label>
       <p id="printer-status"></p>
@@ -158,6 +162,16 @@
         <button value="cancel" formnovalidate class="quiet">Cancel</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="phone-dialog" aria-labelledby="phone-title">
+    <h2 id="phone-title">Get it on your phone</h2>
+    <p id="phone-note">We’ll lock your photo and upload it, so only your QR code can open it. The link works for 24 hours.</p>
+    <canvas id="phone-code" role="img" aria-label="QR code for your photo" hidden></canvas>
+    <p id="phone-status" role="status"></p>
+    <div class="actions">
+      <button id="phone-make" class="primary">Make my QR code</button>
+      <button id="phone-close" class="outline">Close</button>
+    </div>
   </dialog>
   <canvas id="print-receipt" aria-hidden="true"></canvas>
 </body>

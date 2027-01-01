@@ -1,0 +1,15 @@
+.pickup { width: min(100% - 32px, 460px); margin-inline: auto; padding: 28px 0 40px; display: grid; justify-items: center; gap: 16px; text-align: center; }
+.pickup h1 { font-size: clamp(32px, 9vw, 46px); }
+.pickup .actions { justify-content: center; }
+.pickup .actions a.primary { min-height: 52px; padding-inline: 26px; background: var(--accent); color: white; }
+.pickup .actions .outline { min-height: 52px; }
+#pickup-status { font-size: 18px; }
+#pickup-ready { display: grid; justify-items: center; gap: 14px; width: 100%; }
+#pickup-photo { width: 100%; height: auto; background: white; box-shadow: 0 1px 4px #0003, 0 12px 34px #0002; }
+.pickup-hint { color: var(--muted); font-size: 15px; }
+/* The booth side: the dialog that shows the QR code. */
+#phone-dialog { text-align: center; }
+#phone-dialog .actions { justify-content: center; margin-top: 14px; }
+#phone-dialog p { margin-top: 8px; }
+#phone-code { display: block; width: min(300px, 72vw, 46svh); height: auto; margin: 12px auto 0; image-rendering: pixelated; }
+#phone-status:empty { display: none; }
