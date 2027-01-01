@@ -1,4 +1,5 @@
-import { SHEET, callBridgeFrames, packRaster, receiptHeight, renderReceipt, templates } from './receipt.js';
+import { createNoteSession } from './note-session.js';
+import { SHEET, callBridgeFrames, messageFrame, packRaster, receiptHeight, renderReceipt, templates } from './receipt.js';
 
 const byId = id => document.getElementById(id);
 const video = byId('camera');
@@ -16,17 +17,17 @@ const available = byId('available-frames');
 const printButton = byId('print-button');
 const download = byId('download');
 const allFrames = templates.map(frame => frame.id);
-const templateById = new Map(templates.map(frame => [frame.id, frame]));
+const templateById = new Map([...templates, messageFrame].map(frame => [frame.id, frame]));
 const callBridgeFirst = [...new Set([...callBridgeFrames, ...allFrames])];
 // Each preset keeps its own event copy and frame choices. Camera, timing and print settings are shared.
 const presets = {
   classic: {
     theme: '#f5eee0', reviewTitle: 'Your receipt',
-    copy: { event: 'Receipt Booth', tagline: 'Four poses. One receipt.', footer: '', date: '', frame: 'stamp', frames: allFrames, frameOrder: allFrames },
+    copy: { event: 'Receipt Booth', tagline: 'Four poses. One receipt.', footer: '', date: '', style: 'poses', frame: 'stamp', frames: allFrames, frameOrder: allFrames },
   },
   callbridge: {
     theme: '#fafafa', reviewTitle: 'Your keepsake',
-    copy: { event: 'CallBridge Photo Booth', tagline: 'Four poses. One keepsake.', footer: 'callbridge.sg', date: '', frame: 'conversation', frames: callBridgeFirst, frameOrder: callBridgeFirst },
+    copy: { event: 'CallBridge Photo Booth', tagline: 'Four poses. One keepsake.', footer: 'callbridge.sg', date: '', style: 'poses', frame: 'conversation', frames: callBridgeFirst, frameOrder: callBridgeFirst },
   },
 };
 const defaultSettings = {
@@ -59,12 +60,13 @@ const originalFrames = ['stamp', 'film', 'ticket', 'proof', 'news', 'contact'];
 function normalizeFrames(copy) {
   const savedFrames = Array.isArray(copy.frames) ? copy.frames : allFrames;
   const frameOrder = [...new Set([
-    ...(Array.isArray(copy.frameOrder) ? copy.frameOrder.filter(id => templateById.has(id)) : []),
+    ...(Array.isArray(copy.frameOrder) ? copy.frameOrder.filter(id => allFrames.includes(id)) : []),
     ...allFrames,
   ])];
   let frames = frameOrder.filter(id => savedFrames.includes(id));
   if (!frames.length) frames = frameOrder;
-  return { ...copy, frameOrder, frames, frame: frames.includes(copy.frame) ? copy.frame : frames[0] };
+  const style = copy.style === 'message' ? 'message' : 'poses';
+  return { ...copy, style, frameOrder, frames, frame: frames.includes(copy.frame) ? copy.frame : frames[0] };
 }
 
 // Settings saved before frame ordering existed gain the gallery that replaced the original six frames.
@@ -94,11 +96,14 @@ const sessionThumbnails = new Map();
 let stage = 'welcome';
 let lastAction = Date.now();
 let demoPhotos;
+let guestMessage = '';
+let noteMode = 'hands';
+const sampleMessage = 'You make hello look easy.';
 
 function show(next) {
   if (stage === 'gallery' && next !== stage) clearGallery();
   stage = next;
-  for (const panel of ['welcome', 'gallery', 'capture', 'review']) byId(panel).hidden = panel !== next;
+  for (const panel of ['welcome', 'gallery', 'capture', 'message', 'review']) byId(panel).hidden = panel !== next;
   byId('settings-button').hidden = next !== 'welcome';
   status.textContent = '';
   printStatus.textContent = '';
@@ -129,8 +134,10 @@ function stopCamera() {
 function clearSession() {
   session++;
   stopCamera();
+  noteSession.stop();
   clearCue();
   photos = [];
+  guestMessage = '';
   calibration = false;
   queuedFrames.clear();
   activeFrame = undefined;
@@ -189,7 +196,64 @@ function cameraPhoto() {
   return canvas;
 }
 
-async function start(frame = config.frame) {
+function messageStyle() {
+  return config.style === 'message';
+}
+
+// Message for you sessions add their own frame in front of the ones the operator enabled.
+function offeredFrames() {
+  return messageStyle() ? [messageFrame.id, ...config.frames] : config.frames;
+}
+
+function firstFrame() {
+  return messageStyle() ? messageFrame.id : config.frame;
+}
+
+const noteSession = createNoteSession(byId('message'), {
+  onDone(result) {
+    photos = result.photos;
+    guestMessage = result.message;
+    showReview();
+  },
+  onLeave: reset,
+  onError(error) {
+    reset();
+    status.textContent = cameraProblem(error);
+  },
+});
+
+async function startMessage(frame, mode) {
+  clearSession();
+  activeFrame = offeredFrames().includes(frame) ? frame : messageFrame.id;
+  noteMode = mode;
+  const current = session;
+  sessionDate = eventDate();
+  show('message');
+  let samples;
+  if (config.demo) {
+    try {
+      samples = await getDemoPhotos();
+    } catch {
+      if (current !== session) return;
+      reset();
+      status.textContent = demoProblem;
+      return;
+    }
+    if (current !== session) return;
+  }
+  noteSession.start({ mode, samples, camera: config.camera, seconds: config.seconds, flash: config.flash && !noFlash.checked });
+}
+
+const demoProblem = 'Could not load the demo portraits. Check the connection and try again.';
+function cameraProblem(error) {
+  if (error.name === 'Disconnected') return 'Camera disconnected. Reconnect it or switch to Demo mode.';
+  return error.name === 'NotAllowedError'
+    ? 'Camera permission is blocked. Allow camera access in your browser, then try again.'
+    : 'Camera unavailable. Check the connection or turn on Demo mode in Operator settings.';
+}
+
+async function start(frame = firstFrame(), mode = 'hands') {
+  if (messageStyle()) return startMessage(frame, mode);
   clearSession();
   activeFrame = config.frames.includes(frame) ? frame : config.frames[0];
   const current = session;
@@ -256,20 +320,17 @@ async function start(frame = config.frame) {
   } catch (error) {
     if (current !== session) return;
     reset();
-    if (config.demo) status.textContent = 'Could not load the demo portraits. Check the connection and try again.';
-    else status.textContent = error.name === 'NotAllowedError'
-      ? 'Camera permission is blocked. Allow camera access in your browser, then try again.'
-      : 'Camera unavailable. Check the connection or turn on Demo mode in Operator settings.';
+    status.textContent = config.demo ? demoProblem : cameraProblem(error);
   }
 }
 
 function selectedFrame() {
-  return templateById.get(activeFrame || config.frame);
+  return templateById.get(activeFrame || firstFrame());
 }
 
 function render(canvas, frame, scale = 1, thermal = false) {
   renderReceipt(canvas, {
-    frame, photos, event: config.event, footer: config.footer, date: sessionDate,
+    frame, photos, event: config.event, footer: config.footer, date: sessionDate, message: guestMessage,
     width: Math.round(printer.width * scale),
     height: Math.round(receiptHeight(calibration ? null : frame) * scale),
     contrast: config.contrast, calibration, thermal,
@@ -279,7 +340,8 @@ function render(canvas, frame, scale = 1, thermal = false) {
 function prepareDownload() {
   const frame = selectedFrame();
   render(receipt, frame, Math.ceil(1152 / printer.width));
-  receipt.setAttribute('aria-label', calibration ? 'Calibration strip' : `${frame.name} photo receipt`);
+  const reading = frame === messageFrame ? `. Your message: ${guestMessage}` : '';
+  receipt.setAttribute('aria-label', calibration ? 'Calibration strip' : `${frame.name} photo receipt${reading}`);
   download.href = receipt.toDataURL('image/png');
   download.download = calibration ? 'calibration-strip.png' : `photo-receipt-${frame.id}.png`;
 }
@@ -293,7 +355,7 @@ function clearGallery() {
 }
 
 function matchingFrames() {
-  const enabled = config.frames.map(id => templateById.get(id));
+  const enabled = offeredFrames().map(id => templateById.get(id));
   if (galleryFilter === 'all') return enabled;
   if (galleryFilter === 'event') return enabled.filter(frame => frame.category === 'event');
   const paperHeight = galleryFilter === 'grids' ? SHEET.short : SHEET.tall;
@@ -305,6 +367,7 @@ function renderGalleryCanvas(canvas, frame, portraits, width) {
   renderReceipt(canvas, {
     frame, photos: portraits, event: config.event, footer: config.footer,
     date: galleryFrom === 'review' ? sessionDate : eventDate(),
+    message: galleryFrom === 'review' ? guestMessage : sampleMessage,
     width, height: Math.round(frame.paperHeight * scale),
   });
 }
@@ -379,7 +442,7 @@ function showGalleryCards(portraits) {
 
 async function openGallery(from) {
   galleryFrom = from;
-  galleryChoice = from === 'review' ? selectedFrame().id : config.frame;
+  galleryChoice = from === 'review' ? selectedFrame().id : firstFrame();
   galleryFilter = 'all';
   for (const filter of galleryFilters.querySelectorAll('button')) {
     filter.setAttribute('aria-pressed', String(filter.dataset.category === 'all'));
@@ -497,12 +560,15 @@ function applySettings() {
   byId('event-heading').textContent = config.event;
   byId('event-heading').classList.toggle('long', config.event.length > 28);
   byId('event-tagline').textContent = config.tagline;
+  // The standard tagline describes four poses, so the note's own introduction replaces it.
+  byId('event-tagline').hidden = messageStyle() && config.tagline === presets[config.preset].copy.tagline;
+  byId('message-intro').hidden = byId('start-touch').hidden = !messageStyle();
   noFlash.closest('label').hidden = !config.flash;
   byId('printer-status').textContent = printer.directPrint ? 'Local printer queue configured' : 'Printing uses your browser’s print dialog';
   const sample = byId('sample-receipt');
-  const frame = templateById.get(config.frame);
+  const frame = templateById.get(firstFrame());
   getDemoPhotos().then(portraits => renderReceipt(sample, {
-    frame, photos: portraits, event: config.event, footer: config.footer, date: eventDate(),
+    frame, photos: portraits, event: config.event, footer: config.footer, date: eventDate(), message: sampleMessage,
     width: 288, height: Math.round(receiptHeight(frame) * 288 / printer.width),
   })).catch(() => { sample.closest('figure').hidden = true; });
 }
@@ -562,6 +628,7 @@ function fillCopy(copy) {
   byId('event-tagline-input').value = copy.tagline;
   byId('event-footer').value = copy.footer;
   byId('event-date').value = copy.date;
+  byId('session-style').value = copy.style;
   buildFrameSettings(copy);
 }
 
@@ -572,6 +639,7 @@ function readCopy() {
     tagline: byId('event-tagline-input').value.trim() || standard.tagline,
     footer: byId('event-footer').value.trim(),
     date: byId('event-date').value,
+    style: byId('session-style').value,
     frames: [...available.querySelectorAll(':checked')].map(input => input.value),
     frame: byId('default-frame').value,
     frameOrder: [...available.children].map(row => row.dataset.frame),
@@ -655,7 +723,8 @@ byId('calibrate').onclick = async () => {
   showReview();
 };
 byId('start').onclick = () => start();
-byId('retake').onclick = () => start(selectedFrame().id);
+byId('start-touch').onclick = () => start(undefined, 'touch');
+byId('retake').onclick = () => start(selectedFrame().id, noteMode);
 for (const id of ['cancel', 'done']) byId(id).onclick = reset;
 printButton.onclick = print;
 for (const event of ['pointerdown', 'keydown', 'wheel']) {
