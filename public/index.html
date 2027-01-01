@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5eee0">
   <title>Receipt Booth</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
   <style id="print-page" media="print">@page { size: 80mm 150mm; margin: 0; }</style>
   <script type="module" src="/booth.js"></script>
@@ -12,17 +13,19 @@
 <body>
   <main class="shell">
     <header class="masthead">
-      <p class="wordmark"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span> Receipt Booth</p>
+      <p id="classic-mark" class="wordmark"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span> Receipt Booth</p>
+      <p id="callbridge-mark" class="wordmark" hidden><img src="/callbridge-logo.png" width="720" height="194" alt="CallBridge"></p>
       <button id="settings-button" class="outline">Operator settings</button>
     </header>
     <section id="welcome">
       <div class="welcome-copy">
         <h1 id="event-heading">Receipt Booth</h1>
-        <p>Four poses. One receipt.</p>
+        <p id="event-tagline">Four poses. One receipt.</p>
         <div class="actions welcome-actions">
           <button id="start" class="primary">Start <span aria-hidden="true">↗</span></button>
           <button id="browse-frames" class="outline">Browse frames</button>
         </div>
+        <label class="check flash-choice"><input id="no-flash" type="checkbox"> No screen flash</label>
       </div>
       <figure class="sample">
         <canvas id="sample-receipt" role="img" aria-label="Sample four-photo receipt"></canvas>
@@ -61,14 +64,19 @@
     <section id="capture" hidden aria-label="Camera">
       <div class="capture-top">
         <h1 id="capture-title">Get in frame</h1>
-        <p id="shot">Pose 1 of 4</p>
+        <div class="shot-label">
+          <span id="shot-progress" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <p id="shot" aria-live="polite">Photo 1 of 4</p>
+        </div>
       </div>
       <div class="viewfinder">
         <video id="camera" autoplay muted playsinline hidden></video>
         <canvas id="demo-preview" width="640" height="400" hidden></canvas>
         <span class="guides" aria-hidden="true"></span>
+        <p id="camera-status" role="status"></p>
         <strong id="count" aria-hidden="true"></strong>
         <span id="flash" aria-hidden="true"></span>
+        <strong id="captured" role="status"></strong>
       </div>
       <button id="cancel" class="outline">Cancel</button>
     </section>
@@ -95,15 +103,29 @@
       </div>
     </section>
     <p id="status" role="status"></p>
+    <div id="idle-warning" hidden>
+      <p><span id="idle-message" role="status"></span> <span id="idle-seconds" aria-hidden="true"></span></p>
+      <button id="keep-photos" class="primary">Keep my photos</button>
+    </div>
   </main>
 
   <dialog id="settings" aria-labelledby="settings-title">
     <form id="settings-form" method="dialog">
       <h2 id="settings-title">Operator settings</h2>
+      <label>Event preset
+        <select id="preset" aria-describedby="preset-hint">
+          <option value="classic">Receipt Booth</option>
+          <option value="callbridge">CallBridge</option>
+        </select>
+      </label>
+      <p id="preset-hint" class="setting-hint">Each preset keeps its own event copy and frames.</p>
       <div class="setting-grid">
         <label>Event name <input id="event-name" maxlength="60"></label>
+        <label>Event date <input id="event-date" type="date" aria-describedby="date-hint"></label>
+        <label>Welcome message <input id="event-tagline-input" maxlength="60"></label>
         <label>Receipt footer <input id="event-footer" maxlength="72" placeholder="Optional"></label>
       </div>
+      <p id="date-hint" class="setting-hint">Leave the date empty to use today’s date.</p>
       <fieldset class="available">
         <legend>Guest frames</legend>
         <p class="setting-hint">Enable frames and use the arrows to set their display order.</p>
@@ -115,6 +137,7 @@
         <label>Seconds per pose <input id="seconds" type="number" required min="1" max="10"></label>
         <label>Print contrast <input id="contrast" type="range" min="0.7" max="1.8" step="0.1"></label>
       </div>
+      <label class="check"><input id="flash-setting" type="checkbox"> Capture flash</label>
       <label class="check"><input id="demo" type="checkbox"> Demo mode</label>
       <p id="printer-status"></p>
       <div class="actions">

@@ -17,6 +17,7 @@ const routes = {
   '/booth.js': ['booth.js', 'text/javascript; charset=utf-8'],
   '/receipt.js': ['receipt.js', 'text/javascript; charset=utf-8'],
   '/sample-portraits.webp': ['sample-portraits.webp', 'image/webp'],
+  '/callbridge-logo.png': ['callbridge-logo.png', 'image/png'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
 };
 

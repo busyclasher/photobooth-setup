@@ -18,6 +18,26 @@ function text(ctx, label, x, y, maxWidth, font, align = 'center') {
   ctx.fillText(label, x, y, maxWidth);
 }
 
+// Shrink a long label to fit, then balance it over two lines before it gets too small to read.
+function fitText(ctx, label, x, y, maxWidth, font, { align = 'center', twoLine = 21, drop = 0 } = {}) {
+  const size = Number(font.match(/(\d+)px/)[1]);
+  const sized = value => font.replace(/\d+px/, `${value}px`);
+  ctx.font = font;
+  const width = ctx.measureText(label).width;
+  const oneLine = Math.floor(size * Math.min(1, maxWidth / width));
+  if (oneLine >= Math.max(size * .62, Math.min(size, 15))) return text(ctx, label, x, y, maxWidth, sized(oneLine), align);
+
+  const breaks = [...label.matchAll(/\s+/g)].map(match => match.index).filter(Boolean);
+  if (!breaks.length) breaks.push(Math.ceil(label.length / 2));
+  const widest = lines => Math.max(...lines.map(line => ctx.measureText(line).width));
+  const lines = breaks.map(at => [label.slice(0, at).trim(), label.slice(at).trim()])
+    .reduce((best, next) => widest(next) < widest(best) ? next : best);
+  const small = Math.floor(Math.min(twoLine, size * maxWidth / widest(lines)));
+  const middle = y + drop - size * .35 + small * .35;
+  text(ctx, lines[0], x, middle - small * .56, maxWidth, sized(small), align);
+  text(ctx, lines[1], x, middle + small * .56, maxWidth, sized(small), align);
+}
+
 function stamp(ctx, { x, y, w, h }) {
   ctx.setLineDash([2, 6]);
   ctx.lineWidth = 3;
@@ -83,6 +103,102 @@ function dateCard(ctx, { x, y, w, h }, index) {
   text(ctx, `#${index + 1}`, x + w, y + h + 17, 24, `bold 12px ${sans}`, 'right');
 }
 
+function outline(ctx, { x, y, w, h }, offset, radius) {
+  ctx.beginPath();
+  ctx.roundRect(x - offset, y - offset, w + offset * 2, h + offset * 2, radius);
+  ctx.stroke();
+}
+
+function conversation(ctx, panels, accent) {
+  const w = 48;
+  const h = 38;
+  const r = 13;
+  panels.forEach((panel, index) => {
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2;
+    outline(ctx, panel, 5, 18);
+
+    // Draw the marker with its tail on the left, then mirror it for photos on the right.
+    const onRight = index % 2 === 0;
+    ctx.save();
+    ctx.translate(onRight ? panel.x + panel.w + 23 : panel.x - 23, panel.y + panel.h - h - 8);
+    ctx.scale(onRight ? 1 : -1, 1);
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(r, 0);
+    ctx.arcTo(w, 0, w, h, r);
+    ctx.arcTo(w, h, 0, h, r);
+    ctx.lineTo(r, h);
+    ctx.lineTo(-7, h + 5);
+    ctx.lineTo(0, h - r);
+    ctx.arcTo(0, 0, r, 0, r);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+    const center = onRight ? panel.x + panel.w + 23 + w / 2 : panel.x - 23 - w / 2;
+    text(ctx, String(index + 1), center, panel.y + panel.h - 20, w, `bold 20px ${sans}`);
+  });
+}
+
+function bridge(ctx, panels, accent) {
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2;
+  panels.forEach(panel => outline(ctx, panel, 5, 17));
+
+  const left = panels[0].x;
+  const right = panels[1].x + panels[1].w;
+  const rowEnd = panels[0].y + panels[0].h;
+  const deck = (rowEnd + panels[2].y) / 2 + 16;
+  const rise = 34;
+  const span = (right - left) / 4;
+  const towers = [left + span, right - span];
+  // Height of the cable above the deck: full at each tower, low at midspan and both banks.
+  const cable = x => {
+    const fromTower = Math.min(...towers.map(tower => Math.abs(x - tower))) / span;
+    return 4 + (rise - 4) * (1 - Math.min(1, fromTower)) ** 2;
+  };
+  rule(ctx, left, deck, right - left);
+  ctx.beginPath();
+  for (let x = left; x <= right; x += 2) ctx.lineTo(x, deck - cable(x));
+  ctx.stroke();
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let step = 1; step < 32; step++) {
+    const x = left + step * span / 8;
+    ctx.moveTo(x, deck - cable(x));
+    ctx.lineTo(x, deck);
+  }
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (const tower of towers) {
+    ctx.moveTo(tower, deck - rise - 3);
+    ctx.lineTo(tower, deck + 7);
+  }
+  ctx.stroke();
+}
+
+function signal(ctx, panels, accent) {
+  const levels = [3, 5, 4, 8, 13, 9, 18, 26, 15, 9, 20, 34, 24, 12, 17, 29, 38, 27, 14, 22, 32, 19, 10, 16, 25, 14, 7, 11, 6, 4, 5, 3];
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  levels.forEach((level, index) => {
+    const x = 288 + (index - (levels.length - 1) / 2) * 11;
+    ctx.moveTo(x, 30 - level * .42);
+    ctx.lineTo(x, 30 + level * .42);
+  });
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+  panels.forEach((panel, index) => {
+    ctx.lineWidth = 2;
+    outline(ctx, panel, 5, 5);
+    text(ctx, `${index + 1}/4`, panel.x - 17, panel.y + panel.h, 40, `bold 16px ${sans}`, 'right');
+  });
+}
+
 export const templates = [
   { id: 'stamp', name: 'Postage Stamp', category: 'strips', description: 'Perforated edges and a circular postmark.', paperHeight: SHEET.tall, font: `italic bold 43px ${serif}`, margin: 76, gap: 19, border: stamp },
   { id: 'film', name: 'Classic Film', category: 'strips', description: 'Four numbered exposures between sprocket holes.', paperHeight: SHEET.tall, font: `bold 35px ${mono}`, margin: 89, gap: 19, border: film },
@@ -94,7 +210,24 @@ export const templates = [
   { id: 'darkroom', name: 'Darkroom Notes', category: 'grids', description: 'A short grid with negative numbers and darkroom markings.', paperHeight: SHEET.short, font: `italic bold 38px ${serif}`, margin: 45, gap: 31, border: darkroom, columns: 2 },
   { id: 'gala', name: 'Gala Program', category: 'event', description: 'An evening-program title and Roman-numeral panels.', paperHeight: SHEET.tall, font: `italic bold 46px ${serif}`, margin: 96, gap: 23, border: gala },
   { id: 'date', name: 'Date Card', category: 'event', description: 'A date-first headline above a compact four-photo grid.', paperHeight: SHEET.short, font: `bold 40px ${sans}`, margin: 37, gap: 28, border: dateCard, columns: 2 },
+  {
+    id: 'conversation', name: 'Conversation Strip', category: 'event', description: 'Four portraits that take turns, each with a speech-bubble marker.',
+    paperHeight: SHEET.tall, font: `bold 40px ${sans}`, margin: 90, gap: 24, top: 110, bottom: 70, radius: 13, stagger: 30, decorate: conversation,
+    title: { x: 58, y: 55, width: 485, align: 'left', twoLine: 27 }, dateLine: 90,
+  },
+  {
+    id: 'bridge', name: 'Across the Bridge', category: 'event', description: 'A compact two-by-two grid joined by a fine bridge line.',
+    paperHeight: SHEET.short, font: `bold 38px ${sans}`, margin: 22, gap: 76, gutter: 22, top: 102, bottom: 62, radius: 12, columns: 2, decorate: bridge,
+    title: { x: 288, y: 51, width: 520, align: 'center', twoLine: 26 }, dateLine: 84,
+  },
+  {
+    id: 'signal', name: 'Signal & Studio', category: 'event', description: 'A studio portrait strip beneath a quiet waveform.',
+    paperHeight: SHEET.tall, font: `bold 34px ${sans}`, margin: 88, gap: 22, top: 140, bottom: 70, decorate: signal,
+    title: { x: 288, y: 92, width: 510, align: 'center', twoLine: 23 }, dateLine: 122,
+  },
 ];
+export const callBridgeFrames = ['conversation', 'bridge', 'signal'];
+const violet = '#8a70fe';
 
 export function receiptHeight(frame) {
   return frame?.paperHeight ?? SHEET.tall;
@@ -126,21 +259,29 @@ export function dither(ctx, x, y, width, height, contrast) {
   ctx.putImageData(pixels, x, y);
 }
 
+// Thermal heads print only black or white, so remove the gray edges on type and rules.
+function threshold(ctx, width, height) {
+  const pixels = ctx.getImageData(0, 0, width, height);
+  const { data } = pixels;
+  for (let pixel = 0; pixel < data.length; pixel += 4) data.fill(data[pixel] < 128 ? 0 : 255, pixel, pixel + 3);
+  ctx.putImageData(pixels, 0, 0);
+}
+
 export function layoutPanels(frame, height) {
   const columns = frame.columns || 1;
   const rows = 4 / columns;
-  const top = columns === 2 ? 132 : 125;
+  const top = frame.top ?? (columns === 2 ? 132 : 125);
   const gap = frame.gap;
-  const gutter = 26;
+  const gutter = frame.gutter ?? 26;
   const maxW = (SHEET.width - frame.margin * 2 - gutter * (columns - 1)) / columns;
-  const maxH = (height - top - 74 - gap * (rows - 1)) / rows;
+  const maxH = (height - top - (frame.bottom ?? 74) - gap * (rows - 1)) / rows;
   const w = Math.min(maxW, maxH * 1.6);
   const h = w / 1.6;
   const left = (SHEET.width - columns * w - (columns - 1) * gutter) / 2;
-  const space = height - top - 66 - (rows * h + (rows - 1) * gap);
+  const space = height - top - (frame.bottom ?? 66) - (rows * h + (rows - 1) * gap);
   const start = top + Math.max(0, space / 2);
   return Array.from({ length: 4 }, (_, index) => ({
-    x: left + (index % columns) * (w + gutter),
+    x: left + (index % columns) * (w + gutter) + (frame.stagger ?? 0) * (index % 2 ? 1 : -1),
     y: start + Math.floor(index / columns) * (h + gap),
     w,
     h,
@@ -148,6 +289,12 @@ export function layoutPanels(frame, height) {
 }
 
 function header(ctx, frame, event, date) {
+  if (frame.title) {
+    const { x, y, width, align, twoLine } = frame.title;
+    fitText(ctx, event, x, y, width, frame.font, { align, twoLine });
+    text(ctx, date, x, frame.dateLine, width, `18px ${sans}`, align);
+    return;
+  }
   if (frame.id === 'news') {
     rule(ctx, 27, 20, 522);
     rule(ctx, 27, 68, 522);
@@ -172,8 +319,8 @@ function header(ctx, frame, event, date) {
   }
 
   const dateFirst = frame.id === 'date';
-  text(ctx, dateFirst ? date : event, 288, 59, frame.id === 'stamp' ? 398 : 500, frame.font);
-  text(ctx, dateFirst ? event : date, 288, 93, dateFirst ? 510 : 410, `17px ${mono}`);
+  fitText(ctx, dateFirst ? date : event, 288, 59, frame.id === 'stamp' ? 398 : 500, frame.font);
+  fitText(ctx, dateFirst ? event : date, 288, 93, dateFirst ? 510 : 410, `17px ${mono}`, { twoLine: 15, drop: dateFirst ? 6 : 0 });
 
   if (frame.id === 'stamp') {
     ctx.save();
@@ -202,8 +349,9 @@ export function renderReceipt(canvas, { frame, photos, event, footer, date, widt
   ctx.strokeStyle = '#000';
   ctx.lineWidth = 1.5;
   const areas = [];
+  const accent = thermal ? '#000' : violet;
 
-  function photo(image, { x, y, w, h }) {
+  function photo(image, { x, y, w, h }, radius = 0) {
     if (!image) return;
     const left = Math.round(x * scale);
     const top = Math.round(y * scale);
@@ -211,10 +359,23 @@ export function renderReceipt(canvas, { frame, photos, event, footer, date, widt
     const bottom = Math.round((y + h) * scale);
     ctx.save();
     ctx.resetTransform();
-    if (!thermal) ctx.filter = 'grayscale(1)';
-    ctx.drawImage(image, left, top, right - left, bottom - top);
+    if (radius) {
+      ctx.beginPath();
+      ctx.roundRect(left, top, right - left, bottom - top, radius * scale);
+      ctx.clip();
+    }
+    if (thermal) {
+      // Dither off-page so rounded corners stay clean white.
+      const plate = Object.assign(document.createElement('canvas'), { width: right - left, height: bottom - top });
+      const plateCtx = plate.getContext('2d', { willReadFrequently: true });
+      plateCtx.drawImage(image, 0, 0, plate.width, plate.height);
+      dither(plateCtx, 0, 0, plate.width, plate.height, contrast);
+      ctx.drawImage(plate, left, top);
+    } else {
+      ctx.filter = 'grayscale(1)';
+      ctx.drawImage(image, left, top, right - left, bottom - top);
+    }
     ctx.restore();
-    if (thermal) areas.push([left, top, right - left, bottom - top]);
   }
 
   if (calibration) {
@@ -231,15 +392,24 @@ export function renderReceipt(canvas, { frame, photos, event, footer, date, widt
     photo(photos[0], { x: 56, y: 202, w: 464, h: 290 });
   } else {
     header(ctx, frame, event, date);
-    layoutPanels(frame, logicalHeight).forEach((panel, index) => {
-      frame.border(ctx, panel, index);
-      photo(photos[index], panel);
+    const panels = layoutPanels(frame, logicalHeight);
+    panels.forEach((panel, index) => {
+      frame.border?.(ctx, panel, index);
+      photo(photos[index], panel, frame.radius);
     });
+    if (frame.decorate) {
+      ctx.save();
+      frame.decorate(ctx, panels, accent);
+      ctx.restore();
+    }
   }
 
-  rule(ctx, 28, logicalHeight - 51, 520, calibration ? [] : [2, 5]);
-  text(ctx, calibration ? 'End of test' : footer, 288, logicalHeight - 23, 510, `17px ${mono}`);
+  const branded = !calibration && frame.decorate;
+  ctx.strokeStyle = branded ? accent : '#000';
+  rule(ctx, 28, logicalHeight - 51, 520, calibration || branded ? [] : [2, 5]);
+  fitText(ctx, calibration ? 'End of test' : footer, 288, logicalHeight - 23, 510, `17px ${branded ? sans : mono}`, { twoLine: 15 });
   for (const area of areas) dither(ctx, ...area, contrast);
+  if (thermal) threshold(ctx, width, height);
 }
 
 export function packRaster(canvas) {

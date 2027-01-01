@@ -1,4 +1,4 @@
-import { SHEET, packRaster, receiptHeight, renderReceipt, templates } from './receipt.js';
+import { SHEET, callBridgeFrames, packRaster, receiptHeight, renderReceipt, templates } from './receipt.js';
 
 const byId = id => document.getElementById(id);
 const video = byId('camera');
@@ -17,14 +17,32 @@ const printButton = byId('print-button');
 const download = byId('download');
 const allFrames = templates.map(frame => frame.id);
 const templateById = new Map(templates.map(frame => [frame.id, frame]));
-const defaultSettings = {
-  event: 'Receipt Booth', footer: '', frame: 'stamp', frames: allFrames,
-  frameOrder: allFrames, camera: '', seconds: 3, contrast: 1.1, demo: false,
+const callBridgeFirst = [...new Set([...callBridgeFrames, ...allFrames])];
+// Each preset keeps its own event copy and frame choices. Camera, timing and print settings are shared.
+const presets = {
+  classic: {
+    theme: '#f5eee0', reviewTitle: 'Your receipt',
+    copy: { event: 'Receipt Booth', tagline: 'Four poses. One receipt.', footer: '', date: '', frame: 'stamp', frames: allFrames, frameOrder: allFrames },
+  },
+  callbridge: {
+    theme: '#fafafa', reviewTitle: 'Your keepsake',
+    copy: { event: 'CallBridge Photo Booth', tagline: 'Four poses. One keepsake.', footer: 'callbridge.sg', date: '', frame: 'conversation', frames: callBridgeFirst, frameOrder: callBridgeFirst },
+  },
 };
+const defaultSettings = {
+  preset: 'classic', ...presets.classic.copy, profiles: {},
+  camera: '', seconds: 3, contrast: 1.1, demo: false, flash: true,
+};
+const capturedTime = 1100;
+const idleLimit = 180000;
+const idleWarning = 60000;
 const photoWidth = 640;
 const photoHeight = 400;
 const printPreview = byId('print-receipt');
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+const noFlash = byId('no-flash');
+const captured = byId('captured');
+const idleBanner = byId('idle-warning');
 
 let config = { ...defaultSettings };
 let savedSettings;
@@ -34,16 +52,27 @@ try {
 } catch {
   // The booth still works if browser storage is unavailable.
 }
+if (!Object.hasOwn(presets, config.preset)) config.preset = 'classic';
+if (!config.profiles || typeof config.profiles !== 'object') config.profiles = {};
 const originalFrames = ['stamp', 'film', 'ticket', 'proof', 'news', 'contact'];
-const savedFrames = Array.isArray(config.frames) ? config.frames : allFrames;
-config.frameOrder = [...new Set([
-  ...(Array.isArray(config.frameOrder) ? config.frameOrder.filter(id => templateById.has(id)) : []),
-  ...allFrames,
-])];
-const enableAll = !savedSettings?.frameOrder && originalFrames.every(id => savedFrames.includes(id)) && savedFrames.length === originalFrames.length;
-config.frames = config.frameOrder.filter(id => enableAll || savedFrames.includes(id));
-if (!config.frames.length) config.frames = config.frameOrder;
-if (!config.frames.includes(config.frame)) config.frame = config.frames[0];
+
+function normalizeFrames(copy) {
+  const savedFrames = Array.isArray(copy.frames) ? copy.frames : allFrames;
+  const frameOrder = [...new Set([
+    ...(Array.isArray(copy.frameOrder) ? copy.frameOrder.filter(id => templateById.has(id)) : []),
+    ...allFrames,
+  ])];
+  let frames = frameOrder.filter(id => savedFrames.includes(id));
+  if (!frames.length) frames = frameOrder;
+  return { ...copy, frameOrder, frames, frame: frames.includes(copy.frame) ? copy.frame : frames[0] };
+}
+
+// Settings saved before frame ordering existed gain the gallery that replaced the original six frames.
+if (!savedSettings?.frameOrder && savedSettings?.frames?.length === originalFrames.length
+  && originalFrames.every(id => savedSettings.frames.includes(id))) {
+  config.frames = allFrames.filter(id => !callBridgeFrames.includes(id));
+}
+config = normalizeFrames(config);
 
 let printer = { directPrint: false, width: SHEET.width };
 let stream;
@@ -76,6 +105,21 @@ function show(next) {
   lastAction = Date.now();
 }
 
+function eventDate() {
+  const chosen = config.date ? new Date(`${config.date}T12:00`) : new Date();
+  return dateFormat.format(Number.isNaN(chosen.getTime()) ? new Date() : chosen);
+}
+
+function showShot(shot, taken = shot) {
+  byId('shot').textContent = `Photo ${shot + 1} of 4`;
+  [...byId('shot-progress').children].forEach((bar, index) => bar.classList.toggle('taken', index < taken));
+}
+
+function clearCue() {
+  captured.textContent = '';
+  byId('flash').classList.remove('active');
+}
+
 function stopCamera() {
   stream?.getTracks().forEach(track => track.stop());
   stream = undefined;
@@ -85,6 +129,7 @@ function stopCamera() {
 function clearSession() {
   session++;
   stopCamera();
+  clearCue();
   photos = [];
   calibration = false;
   queuedFrames.clear();
@@ -98,6 +143,7 @@ function clearSession() {
 
 function reset() {
   clearSession();
+  noFlash.checked = false;
   show('welcome');
   byId('start').focus();
 }
@@ -147,13 +193,14 @@ async function start(frame = config.frame) {
   clearSession();
   activeFrame = config.frames.includes(frame) ? frame : config.frames[0];
   const current = session;
-  sessionDate = dateFormat.format(new Date());
+  sessionDate = eventDate();
   show('capture');
   video.hidden = config.demo;
   demoPreview.hidden = !config.demo;
   byId('cancel').focus();
-  byId('count').textContent = config.demo ? '' : 'Opening camera…';
-  byId('shot').textContent = 'Pose 1 of 4';
+  byId('count').textContent = '';
+  byId('camera-status').textContent = config.demo ? '' : 'Opening camera…';
+  showShot(0);
   try {
     let samples;
     if (config.demo) {
@@ -175,9 +222,12 @@ async function start(frame = config.frame) {
       video.srcObject = stream;
       await video.play();
     }
+    if (current !== session) return;
+    byId('camera-status').textContent = '';
     for (let shot = 0; shot < 4; shot++) {
       if (current !== session) return;
-      byId('shot').textContent = `Pose ${shot + 1} of 4`;
+      showShot(shot);
+      demoPreview.hidden = !config.demo;
       const sample = samples?.[shot];
       if (sample) demoPreview.getContext('2d').drawImage(sample, 0, 0);
 
@@ -187,11 +237,18 @@ async function start(frame = config.frame) {
         await wait(1000);
       }
       if (current !== session) return;
-      photos.push(sample || cameraPhoto());
+      const photo = sample || cameraPhoto();
+      photos.push(photo);
       byId('count').textContent = '';
-      byId('flash').classList.add('active');
-      await wait(250);
-      byId('flash').classList.remove('active');
+      // Hold the shot on screen so the capture is clear without a sound or flash.
+      demoPreview.getContext('2d').drawImage(photo, 0, 0);
+      demoPreview.hidden = false;
+      captured.textContent = 'Captured';
+      showShot(shot, shot + 1);
+      if (config.flash && !noFlash.checked) byId('flash').classList.add('active');
+      await wait(capturedTime);
+      if (current !== session) return;
+      clearCue();
     }
     if (current !== session) return;
     stopCamera();
@@ -247,7 +304,7 @@ function renderGalleryCanvas(canvas, frame, portraits, width) {
   const scale = width / printer.width;
   renderReceipt(canvas, {
     frame, photos: portraits, event: config.event, footer: config.footer,
-    date: galleryFrom === 'review' ? sessionDate : dateFormat.format(new Date()),
+    date: galleryFrom === 'review' ? sessionDate : eventDate(),
     width, height: Math.round(frame.paperHeight * scale),
   });
 }
@@ -379,7 +436,7 @@ function printKey() {
 
 function showReview(focusTarget) {
   show('review');
-  byId('review-title').textContent = calibration ? 'Calibration strip' : 'Your receipt';
+  byId('review-title').textContent = calibration ? 'Calibration strip' : presets[config.preset].reviewTitle;
   byId('review-hint').textContent = calibration ? '' : selectedFrame().name;
   changeFrame.hidden = calibration;
   changeFrame.disabled = printing;
@@ -431,19 +488,28 @@ async function print() {
 
 function applySettings() {
   sampleThumbnails.clear();
+  const callBridge = config.preset === 'callbridge';
+  document.documentElement.dataset.theme = config.preset;
+  document.querySelector('meta[name="theme-color"]').content = presets[config.preset].theme;
+  document.title = config.event;
+  byId('classic-mark').hidden = callBridge;
+  byId('callbridge-mark').hidden = !callBridge;
   byId('event-heading').textContent = config.event;
+  byId('event-heading').classList.toggle('long', config.event.length > 28);
+  byId('event-tagline').textContent = config.tagline;
+  noFlash.closest('label').hidden = !config.flash;
   byId('printer-status').textContent = printer.directPrint ? 'Local printer queue configured' : 'Printing uses your browser’s print dialog';
   const sample = byId('sample-receipt');
   const frame = templateById.get(config.frame);
   getDemoPhotos().then(portraits => renderReceipt(sample, {
-    frame, photos: portraits, event: config.event, footer: config.footer, date: dateFormat.format(new Date()),
-    width: 288, height: receiptHeight(frame) / 2,
+    frame, photos: portraits, event: config.event, footer: config.footer, date: eventDate(),
+    width: 288, height: Math.round(receiptHeight(frame) * 288 / printer.width),
   })).catch(() => { sample.closest('figure').hidden = true; });
 }
 
 function updateDefaultFrame() {
   const choice = byId('default-frame');
-  const current = choice.value || config.frame;
+  const current = choice.value;
   const checked = [...available.querySelectorAll(':checked')];
   available.querySelector('input').setCustomValidity(checked.length ? '' : 'Choose at least one frame.');
   choice.replaceChildren(...checked.map(input => {
@@ -461,15 +527,15 @@ function updateOrderButtons() {
   });
 }
 
-function buildFrameSettings() {
-  available.replaceChildren(...config.frameOrder.map(id => {
+function buildFrameSettings(copy) {
+  available.replaceChildren(...copy.frameOrder.map(id => {
     const frame = templateById.get(id);
     const row = document.createElement('li');
     row.dataset.frame = id;
     const label = document.createElement('label');
     label.className = 'check';
     label.append(Object.assign(document.createElement('input'), {
-      type: 'checkbox', value: id, checked: config.frames.includes(id),
+      type: 'checkbox', value: id, checked: copy.frames.includes(id),
     }), frame.name);
     row.append(label);
 
@@ -485,8 +551,38 @@ function buildFrameSettings() {
   }));
   updateOrderButtons();
   updateDefaultFrame();
-  byId('default-frame').value = config.frame;
+  byId('default-frame').value = copy.frame;
 }
+
+let drafts;
+let draftPreset;
+
+function fillCopy(copy) {
+  byId('event-name').value = copy.event;
+  byId('event-tagline-input').value = copy.tagline;
+  byId('event-footer').value = copy.footer;
+  byId('event-date').value = copy.date;
+  buildFrameSettings(copy);
+}
+
+function readCopy() {
+  const standard = presets[draftPreset].copy;
+  return {
+    event: byId('event-name').value.trim() || standard.event,
+    tagline: byId('event-tagline-input').value.trim() || standard.tagline,
+    footer: byId('event-footer').value.trim(),
+    date: byId('event-date').value,
+    frames: [...available.querySelectorAll(':checked')].map(input => input.value),
+    frame: byId('default-frame').value,
+    frameOrder: [...available.children].map(row => row.dataset.frame),
+  };
+}
+
+byId('preset').onchange = event => {
+  drafts[draftPreset] = readCopy();
+  draftPreset = event.target.value;
+  fillCopy(normalizeFrames({ ...presets[draftPreset].copy, ...drafts[draftPreset] }));
+};
 
 available.onclick = event => {
   const button = event.target.closest('button[data-move]');
@@ -500,12 +596,14 @@ available.onclick = event => {
 };
 
 byId('settings-button').onclick = async () => {
-  byId('event-name').value = config.event;
-  byId('event-footer').value = config.footer;
+  drafts = { ...config.profiles };
+  draftPreset = config.preset;
+  byId('preset').value = draftPreset;
+  fillCopy(config);
+  byId('flash-setting').checked = config.flash;
   byId('seconds').value = config.seconds;
   byId('contrast').value = config.contrast;
   byId('demo').checked = config.demo;
-  buildFrameSettings();
   const camera = byId('camera-choice');
   camera.replaceChildren(new Option('System default', ''));
   if (config.camera) camera.add(new Option('Previously selected camera', config.camera));
@@ -532,12 +630,12 @@ byId('settings-button').onclick = async () => {
 available.onchange = updateDefaultFrame;
 settingsDialog.addEventListener('close', () => {
   if (settingsDialog.returnValue !== 'save') return;
+  delete drafts[draftPreset];
   config = {
-    event: byId('event-name').value.trim() || defaultSettings.event,
-    footer: byId('event-footer').value.trim(),
-    frames: [...available.querySelectorAll(':checked')].map(input => input.value),
-    frame: byId('default-frame').value,
-    frameOrder: [...available.children].map(row => row.dataset.frame),
+    preset: draftPreset,
+    ...readCopy(),
+    profiles: drafts,
+    flash: byId('flash-setting').checked,
     camera: byId('camera-choice').value,
     seconds: Number(byId('seconds').value),
     contrast: Number(byId('contrast').value),
@@ -563,9 +661,24 @@ printButton.onclick = print;
 for (const event of ['pointerdown', 'keydown', 'wheel']) {
   document.addEventListener(event, () => { lastAction = Date.now(); }, { passive: true });
 }
+byId('keep-photos').onclick = () => {
+  idleBanner.hidden = true;
+  const target = stage === 'gallery' ? byId('gallery-title') : printButton.disabled ? byId('done') : printButton;
+  target.focus();
+};
 setInterval(() => {
   const guestReview = stage === 'review' || (stage === 'gallery' && galleryFrom === 'review');
-  if (guestReview && !printing && Date.now() - lastAction > 120000) reset();
+  const left = idleLimit - (Date.now() - lastAction);
+  const warn = guestReview && !printing && left <= idleWarning;
+  if (warn && left <= 0) {
+    idleBanner.hidden = true;
+    reset();
+    return;
+  }
+  if (warn) byId('idle-seconds').textContent = `${Math.ceil(left / 1000)} s`;
+  // Keep the button in place while it has focus so a key press can finish on it.
+  if (warn || document.activeElement !== byId('keep-photos')) idleBanner.hidden = !warn;
+  byId('idle-message').textContent = warn ? 'Still there? Your photos will clear soon.' : '';
 }, 1000);
 applySettings();
 
