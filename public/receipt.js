@@ -199,6 +199,52 @@ function signal(ctx, panels, accent) {
   });
 }
 
+// Sets the message as large as it fits on up to three even lines.
+function messageLines(ctx, message, width, height) {
+  const wrap = limit => message.split(' ').reduce((lines, word) => {
+    const next = `${lines.at(-1)} ${word}`.trim();
+    if (ctx.measureText(next).width > limit && lines.at(-1)) lines.push(word); else lines[lines.length - 1] = next;
+    return lines;
+  }, ['']);
+  const widest = lines => Math.max(...lines.map(line => ctx.measureText(line).width));
+  for (let size = 62; size > 12; size -= 1) {
+    ctx.font = `bold ${size}px ${sans}`;
+    let lines = wrap(width);
+    if (lines.length > 3 || lines.length * size * 1.13 > height || widest(lines) > width) continue;
+    for (let limit = width; limit > width * .4; limit -= 6) {
+      const even = wrap(limit);
+      if (even.length > lines.length || widest(even) > limit) break;
+      lines = even;
+    }
+    return { lines, size };
+  }
+  return { lines: [message], size: 12 };
+}
+
+function messageStrip(ctx, panels, accent, message) {
+  const top = panels[1].y + panels[1].h + 15;
+  const bottom = panels[2].y - 15;
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2.5;
+  ctx.lineJoin = 'round';
+  // Two torn edges, with the message between them.
+  for (const [edge, tooth] of [[top, 7], [bottom, -7]]) {
+    ctx.beginPath();
+    for (let x = 28; x <= 548; x += 13) ctx.lineTo(x, edge + ((x - 28) / 13 % 2 ? tooth : 0));
+    ctx.stroke();
+  }
+  const { lines, size } = messageLines(ctx, message, 478, bottom - top - 32);
+  const middle = (top + bottom) / 2 + size * .35;
+  lines.forEach((line, i) => text(ctx, line, 288, middle + (i - (lines.length - 1) / 2) * size * 1.13, 478, `bold ${size}px ${sans}`));
+
+  ['Sealed', 'Pulled', 'Opened', 'Kept'].forEach((label, index) => {
+    const panel = panels[index];
+    const onRight = index % 2 === 0;
+    const x = onRight ? panel.x + panel.w + 16 : panel.x - 16;
+    text(ctx, label, x, panel.y + panel.h - 8, 110, `bold 21px ${sans}`, onRight ? 'left' : 'right');
+  });
+}
+
 export const templates = [
   { id: 'stamp', name: 'Postage Stamp', category: 'strips', description: 'Perforated edges and a circular postmark.', paperHeight: SHEET.tall, font: `italic bold 43px ${serif}`, margin: 76, gap: 19, border: stamp },
   { id: 'film', name: 'Classic Film', category: 'strips', description: 'Four numbered exposures between sprocket holes.', paperHeight: SHEET.tall, font: `bold 35px ${mono}`, margin: 89, gap: 19, border: film },
@@ -226,6 +272,12 @@ export const templates = [
     title: { x: 288, y: 92, width: 510, align: 'center', twoLine: 23 }, dateLine: 122,
   },
 ];
+// Only offered in "Message for you" sessions, so it is kept apart from the frames an operator can enable.
+export const messageFrame = {
+  id: 'message', name: 'Message Strip', category: 'event', description: 'Your message, printed between the pull and the reaction.',
+  paperHeight: SHEET.tall, font: `bold 30px ${sans}`, margin: 60, gap: 16, top: 92, bottom: 66, band: 190, stagger: 62, radius: 12, decorate: messageStrip,
+  title: { x: 288, y: 46, width: 510, align: 'center', twoLine: 21 }, dateLine: 75,
+};
 export const callBridgeFrames = ['conversation', 'bridge', 'signal'];
 const violet = '#8a70fe';
 
@@ -274,15 +326,17 @@ export function layoutPanels(frame, height) {
   const gap = frame.gap;
   const gutter = frame.gutter ?? 26;
   const maxW = (SHEET.width - frame.margin * 2 - gutter * (columns - 1)) / columns;
-  const maxH = (height - top - (frame.bottom ?? 74) - gap * (rows - 1)) / rows;
+  // A band of type can take the place of the middle gap.
+  const band = frame.band ? frame.band - gap : 0;
+  const maxH = (height - top - (frame.bottom ?? 74) - gap * (rows - 1) - band) / rows;
   const w = Math.min(maxW, maxH * 1.6);
   const h = w / 1.6;
   const left = (SHEET.width - columns * w - (columns - 1) * gutter) / 2;
-  const space = height - top - (frame.bottom ?? 66) - (rows * h + (rows - 1) * gap);
+  const space = height - top - (frame.bottom ?? 66) - (rows * h + (rows - 1) * gap + band);
   const start = top + Math.max(0, space / 2);
   return Array.from({ length: 4 }, (_, index) => ({
     x: left + (index % columns) * (w + gutter) + (frame.stagger ?? 0) * (index % 2 ? 1 : -1),
-    y: start + Math.floor(index / columns) * (h + gap),
+    y: start + Math.floor(index / columns) * (h + gap) + (index >= 2 ? band : 0),
     w,
     h,
   }));
@@ -336,7 +390,7 @@ function header(ctx, frame, event, date) {
   }
 }
 
-export function renderReceipt(canvas, { frame, photos, event, footer, date, width, height, thermal = false, contrast = 1.1, calibration = false }) {
+export function renderReceipt(canvas, { frame, photos, event, footer, date, message = '', width, height, thermal = false, contrast = 1.1, calibration = false }) {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d', { willReadFrequently: thermal });
@@ -399,7 +453,7 @@ export function renderReceipt(canvas, { frame, photos, event, footer, date, widt
     });
     if (frame.decorate) {
       ctx.save();
-      frame.decorate(ctx, panels, accent);
+      frame.decorate(ctx, panels, accent, message);
       ctx.restore();
     }
   }

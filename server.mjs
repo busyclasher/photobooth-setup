@@ -19,6 +19,15 @@ const routes = {
   '/sample-portraits.webp': ['sample-portraits.webp', 'image/webp'],
   '/callbridge-logo.png': ['callbridge-logo.png', 'image/png'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/note.css': ['note.css', 'text/css; charset=utf-8'],
+  ...Object.fromEntries(['note-session', 'note-pull', 'note-art', 'messages', 'hands', 'hands-worker']
+    .map(name => [`/${name}.js`, [`${name}.js`, 'text/javascript; charset=utf-8']])),
+  ...Object.fromEntries([
+    ['vision_bundle.mjs', 'text/javascript; charset=utf-8'],
+    ['vision_wasm_module_internal.js', 'text/javascript; charset=utf-8'],
+    ['vision_wasm_module_internal.wasm', 'application/wasm'],
+    ['hand_landmarker.task', 'application/octet-stream'],
+  ].map(([name, type]) => [`/vendor/mediapipe/${name}`, [`vendor/mediapipe/${name}`, type]])),
 };
 
 function makePrintPage(raster, height) {

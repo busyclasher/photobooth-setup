@@ -1,28 +1,31 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="callbridge">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5eee0">
-  <title>Receipt Booth</title>
+  <meta name="theme-color" content="#fafafa">
+  <title>CallBridge Photo Booth</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/note.css">
   <style id="print-page" media="print">@page { size: 80mm 150mm; margin: 0; }</style>
   <script type="module" src="/booth.js"></script>
 </head>
 <body>
   <main class="shell">
     <header class="masthead">
-      <p id="classic-mark" class="wordmark"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span> Receipt Booth</p>
-      <p id="callbridge-mark" class="wordmark" hidden><img src="/callbridge-logo.png" width="720" height="194" alt="CallBridge"></p>
+      <p id="classic-mark" class="wordmark" hidden><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span> Receipt Booth</p>
+      <p id="callbridge-mark" class="wordmark"><img src="/callbridge-logo.png" width="720" height="194" alt="CallBridge"></p>
       <button id="settings-button" class="outline">Operator settings</button>
     </header>
     <section id="welcome">
       <div class="welcome-copy">
-        <h1 id="event-heading">Receipt Booth</h1>
-        <p id="event-tagline">Four poses. One receipt.</p>
+        <h1 id="event-heading">CallBridge Photo Booth</h1>
+        <p id="event-tagline" hidden>Four poses. One keepsake.</p>
+        <p id="message-intro">Pinch the note on camera and pull it open. The booth takes four photos, and two are surprises.</p>
         <div class="actions welcome-actions">
           <button id="start" class="primary">Start <span aria-hidden="true">↗</span></button>
+          <button id="start-touch" class="outline">Open by touch</button>
           <button id="browse-frames" class="outline">Browse frames</button>
         </div>
         <label class="check flash-choice"><input id="no-flash" type="checkbox"> No screen flash</label>
@@ -81,6 +84,8 @@
       <button id="cancel" class="outline">Cancel</button>
     </section>
 
+    <section id="message" class="note-session" hidden aria-label="Message for you"></section>
+
     <section id="review" hidden aria-labelledby="review-title">
       <div class="review-layout">
         <div class="review-copy">
@@ -119,6 +124,13 @@
         </select>
       </label>
       <p id="preset-hint" class="setting-hint">Each preset keeps its own event copy and frames.</p>
+      <label>Session style
+        <select id="session-style" aria-describedby="style-hint">
+          <option value="poses">Four poses</option>
+          <option value="message">Message for you</option>
+        </select>
+      </label>
+      <p id="style-hint" class="setting-hint">In Message for you, guests pull open a paper note on camera. It uses the Message Strip frame first.</p>
       <div class="setting-grid">
         <label>Event name <input id="event-name" maxlength="60"></label>
         <label>Event date <input id="event-date" type="date" aria-describedby="date-hint"></label>

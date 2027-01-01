@@ -20,9 +20,30 @@ Open [http://127.0.0.1:8765](http://127.0.0.1:8765) in Chrome and allow camera a
 
 ## Event presets
 
-In **Operator settings**, set **Event preset** to **CallBridge** for the CallBridge theme, event copy and three matching frames: Conversation Strip, Across the Bridge, and Signal & Studio. Each preset keeps its own event name, date, welcome message, footer and frame choices, so switching back restores the previous setup. Camera, timing, flash and print settings are shared. Leave **Event date** empty to use the current date.
+A new device opens with the **CallBridge** preset and the **Message for you** session style. Devices with saved settings keep them. For the neutral look, set **Event preset** to **Receipt Booth** in **Operator settings**.
+
+CallBridge has its own theme, event copy and three matching frames: Conversation Strip, Across the Bridge, and Signal & Studio. Each preset keeps its own event name, date, welcome message, footer and frame choices, so switching back restores the previous setup. Camera, timing, flash and print settings are shared. Leave **Event date** empty to use the current date.
 
 Digital receipts use violet accents. Thermal prints use the same layout in pure black and white. The logo in `public/callbridge-logo.png` is the one published on [callbridge.sg](https://callbridge.sg).
+
+## Message for you
+
+This is the default session style for the CallBridge preset. The Receipt Booth preset starts with **Four poses**. Change either under **Operator settings → Session style**; each preset keeps its own choice.
+
+Guests see themselves with a folded paper note. They pinch both sides on camera and pull until it tears, and a short message unrolls. The four photos tell that story:
+
+1. Holding the sealed note, after a countdown.
+2. Mid-pull, taken automatically.
+3. The reaction, taken about a second after the message can be read.
+4. A last pose with the message, after a countdown.
+
+**Message Strip** prints the message between the second and third photos. It is the default frame in this style and is only offered here. Guests can still choose any frame you have enabled, but only Message Strip prints the message as its own line.
+
+**Open by touch** works without hand tracking: drag one side of the note, hold the button, or hold the space bar. The booth also offers it when it sees no hands for 8 seconds or when tracking cannot start. Demo mode always uses touch, because there is no camera. If nobody touches the note for a minute, the booth closes the session and turns the camera off.
+
+Edit the messages in `public/messages.js`. Keep each one to 60 characters or fewer.
+
+Hand tracking runs on the device with MediaPipe, stored in `public/vendor/mediapipe` (about 19 MB, loaded only for this session style). Read the note in that folder before upgrading it: later releases send usage metrics to Google.
 
 ## Working without sound or flash
 
@@ -44,4 +65,4 @@ With no queue configured, **Print…** opens browser printing. Select the therma
 
 ## Session handling
 
-The app keeps guest images in memory and clears them on Done, Retake or after three idle minutes on the review screen. A countdown with a **Keep my photos** button appears for the last minute. Downloads and print jobs are handled by the operating system. The print service listens only on `127.0.0.1`. Phone QR pickup is a future milestone.
+The app keeps guest images and their message in memory and clears them on Done, Retake or after three idle minutes on the review screen. A countdown with a **Keep my photos** button appears for the last minute. Downloads and print jobs are handled by the operating system. The print service listens only on `127.0.0.1`. Phone QR pickup is a future milestone.
