@@ -1,36 +1,55 @@
+import { SHEET, packRaster, receiptHeight, renderReceipt, templates } from './receipt.js';
+
 const byId = id => document.getElementById(id);
 const video = byId('camera');
 const demoPreview = byId('demo-preview');
 const receipt = byId('receipt');
 const status = byId('status');
+const printStatus = byId('print-status');
 const settingsDialog = byId('settings');
 const frames = byId('frames');
+const frameList = byId('frame-list');
+const available = byId('available-frames');
 const printButton = byId('print-button');
 const download = byId('download');
+const allFrames = templates.map(frame => frame.id);
+const defaultSettings = {
+  event: 'Receipt Booth', footer: '', frame: 'stamp', frames: allFrames,
+  camera: '', seconds: 3, contrast: 1.1, demo: false,
+};
 const photoWidth = 640;
 const photoHeight = 400;
-const defaults = { event: 'Receipt Booth', frame: 'stamp', camera: '', seconds: 3, contrast: 1.1, demo: false };
-let config = { ...defaults };
+const printPreview = byId('print-receipt');
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+
+let config = { ...defaultSettings };
 try {
   config = { ...config, ...JSON.parse(localStorage.getItem('receipt-booth-settings')) };
 } catch {
   // The booth still works if browser storage is unavailable.
 }
-let printer = { directPrint: false, width: 576, height: 1200 };
+config.frames = allFrames.filter(id => Array.isArray(config.frames) && config.frames.includes(id));
+if (!config.frames.length) config.frames = allFrames;
+if (!config.frames.includes(config.frame)) config.frame = config.frames[0];
+
+let printer = { directPrint: false, width: SHEET.width };
 let stream;
 let photos = [];
 let session = 0;
+let sessionDate;
 let calibration = false;
 let printing = false;
 let queued = false;
 let stage = 'welcome';
 let lastAction = Date.now();
+let demoPhotos;
 
 function show(next) {
   stage = next;
   for (const panel of ['welcome', 'capture', 'review']) byId(panel).hidden = panel !== next;
   byId('settings-button').hidden = next !== 'welcome';
   status.textContent = '';
+  printStatus.textContent = '';
   lastAction = Date.now();
 }
 
@@ -40,82 +59,81 @@ function stopCamera() {
   video.srcObject = null;
 }
 
-function reset() {
+function clearSession() {
   session++;
   stopCamera();
   photos = [];
   calibration = false;
   queued = false;
-  receipt.getContext('2d').clearRect(0, 0, receipt.width, receipt.height);
+  frameList.replaceChildren();
+  receipt.width = 1;
+  printPreview.width = 1;
   download.removeAttribute('href');
   demoPreview.getContext('2d').clearRect(0, 0, photoWidth, photoHeight);
+}
+
+function reset() {
+  clearSession();
   show('welcome');
+  byId('start').focus();
 }
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-function demoImage(shot) {
-  const canvas = document.createElement('canvas');
-  canvas.width = photoWidth;
-  canvas.height = photoHeight;
-  const context = canvas.getContext('2d');
-  const light = context.createLinearGradient(0, 0, photoWidth, photoHeight);
-  light.addColorStop(0, '#eee0cd');
-  light.addColorStop(1, '#776b60');
-  context.fillStyle = light;
-  context.fillRect(0, 0, photoWidth, photoHeight);
-  const x = 278 + shot * 24;
-  context.fillStyle = '#40352d';
-  context.beginPath();
-  context.ellipse(x, 410, 143, 153, 0, 0, 2 * Math.PI);
-  context.fill();
-  context.beginPath();
-  context.ellipse(x, 150, 85, 105, 0, 0, 2 * Math.PI);
-  context.fill();
-  context.fillStyle = '#c8a890';
-  context.beginPath();
-  context.ellipse(x, 176, 69, 85, 0, 0, 2 * Math.PI);
-  context.fill();
-  context.fillStyle = '#352922';
-  for (const eye of [x - 24, x + 24]) {
-    context.beginPath();
-    context.arc(eye, 161, 6, 0, 2 * Math.PI);
-    context.fill();
-  }
-  context.beginPath();
-  context.arc(x, 196, 20, 0.15, Math.PI - 0.15);
-  context.lineWidth = 5;
-  context.strokeStyle = '#352922';
-  context.stroke();
-  return canvas;
+function photoCanvas() {
+  return Object.assign(document.createElement('canvas'), { width: photoWidth, height: photoHeight });
+}
+
+async function loadDemoPhotos() {
+  const image = new Image();
+  image.src = '/sample-portraits.webp';
+  await image.decode();
+  return Array.from({ length: 4 }, (_, index) => {
+    const canvas = photoCanvas();
+    const x = (index % 2) * photoWidth;
+    const y = Math.floor(index / 2) * photoHeight;
+    canvas.getContext('2d').drawImage(image, x, y, photoWidth, photoHeight, 0, 0, photoWidth, photoHeight);
+    return canvas;
+  });
+}
+
+function getDemoPhotos() {
+  demoPhotos ||= loadDemoPhotos().catch(error => {
+    demoPhotos = undefined;
+    throw error;
+  });
+  return demoPhotos;
 }
 
 function cameraPhoto() {
-  if (video.readyState < 2) throw new Error('The camera stopped. Reconnect it and try again.');
-  const canvas = document.createElement('canvas');
-  canvas.width = photoWidth;
-  canvas.height = photoHeight;
+  if (video.readyState < 2) throw new Error('No camera frame is available.');
+  const canvas = photoCanvas();
   const scale = Math.max(photoWidth / video.videoWidth, photoHeight / video.videoHeight);
   const cropWidth = photoWidth / scale;
   const cropHeight = photoHeight / scale;
-  const context = canvas.getContext('2d');
-  context.translate(photoWidth, 0);
-  context.scale(-1, 1);
-  context.drawImage(video, (video.videoWidth - cropWidth) / 2, (video.videoHeight - cropHeight) / 2,
+  const ctx = canvas.getContext('2d');
+  ctx.translate(photoWidth, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(video, (video.videoWidth - cropWidth) / 2, (video.videoHeight - cropHeight) / 2,
     cropWidth, cropHeight, 0, 0, photoWidth, photoHeight);
   return canvas;
 }
 
 async function start() {
-  reset();
+  clearSession();
   const current = session;
+  sessionDate = dateFormat.format(new Date());
   show('capture');
   video.hidden = config.demo;
   demoPreview.hidden = !config.demo;
+  byId('cancel').focus();
   byId('count').textContent = config.demo ? '' : 'Opening camera…';
-  byId('shot').textContent = '';
+  byId('shot').textContent = 'Pose 1 of 4';
   try {
-    if (!config.demo) {
+    let samples;
+    if (config.demo) {
+      samples = await getDemoPhotos();
+    } else {
       const selected = config.camera ? { deviceId: { exact: config.camera } } : true;
       const newStream = await navigator.mediaDevices.getUserMedia({ video: selected, audio: false });
       if (current !== session) {
@@ -126,7 +144,7 @@ async function start() {
       stream.getVideoTracks()[0]?.addEventListener('ended', () => {
         if (session === current && stage === 'capture') {
           reset();
-          status.textContent = 'Camera disconnected. Reconnect it or switch to demo mode in Operator settings.';
+          status.textContent = 'Camera disconnected. Reconnect it or switch to Demo mode.';
         }
       });
       video.srcObject = stream;
@@ -135,8 +153,9 @@ async function start() {
     for (let shot = 0; shot < 4; shot++) {
       if (current !== session) return;
       byId('shot').textContent = `Pose ${shot + 1} of 4`;
-      const sample = config.demo ? demoImage(shot) : null;
+      const sample = samples?.[shot];
       if (sample) demoPreview.getContext('2d').drawImage(sample, 0, 0);
+
       for (let remaining = config.seconds; remaining > 0; remaining--) {
         if (current !== session) return;
         byId('count').textContent = remaining;
@@ -144,141 +163,81 @@ async function start() {
       }
       if (current !== session) return;
       photos.push(sample || cameraPhoto());
+      byId('count').textContent = '';
+      byId('flash').classList.add('active');
+      await wait(250);
+      byId('flash').classList.remove('active');
     }
+    if (current !== session) return;
     stopCamera();
-    frames.querySelector('[value="' + config.frame + '"]').checked = true;
     showReview();
   } catch (error) {
     if (current !== session) return;
     reset();
-    status.textContent = error.name === 'NotAllowedError'
+    if (config.demo) status.textContent = 'Could not load the demo portraits. Check the connection and try again.';
+    else status.textContent = error.name === 'NotAllowedError'
       ? 'Camera permission is blocked. Allow camera access in your browser, then try again.'
       : 'Camera unavailable. Check the connection or turn on Demo mode in Operator settings.';
   }
 }
 
+function selectedFrame() {
+  const id = frameList.querySelector(':checked')?.value || config.frame;
+  return templates.find(frame => frame.id === id) || templates[0];
+}
+
+function render(canvas, frame, scale = 1, thermal = false) {
+  renderReceipt(canvas, {
+    frame, photos, event: config.event, footer: config.footer, date: sessionDate,
+    width: Math.round(printer.width * scale),
+    height: Math.round(receiptHeight(calibration ? null : frame) * scale),
+    contrast: config.contrast, calibration, thermal,
+  });
+}
+
+function prepareDownload() {
+  const frame = selectedFrame();
+  render(receipt, frame, Math.ceil(1152 / printer.width));
+  receipt.setAttribute('aria-label', calibration ? 'Calibration strip' : `${frame.name} photo receipt`);
+  download.href = receipt.toDataURL('image/png');
+  download.download = calibration ? 'calibration-strip.png' : `photo-receipt-${frame.id}.png`;
+}
+
+function buildFramePicker() {
+  const visible = templates.filter(frame => config.frames.includes(frame.id));
+  frameList.replaceChildren(...visible.map(frame => {
+    const label = document.createElement('label');
+    label.className = 'frame-card';
+    const input = Object.assign(document.createElement('input'), {
+      type: 'radio', name: 'frame', value: frame.id, checked: frame.id === config.frame,
+    });
+    input.setAttribute('aria-label', frame.name);
+    const thumbnail = document.createElement('canvas');
+    thumbnail.setAttribute('aria-hidden', 'true');
+    render(thumbnail, frame, .25);
+    const title = document.createElement('span');
+    title.textContent = frame.name;
+    const selected = document.createElement('span');
+    selected.className = 'selected';
+    selected.textContent = '✓ Selected';
+    selected.setAttribute('aria-hidden', 'true');
+    label.append(thumbnail, title, selected, input);
+    return label;
+  }));
+}
+
 function showReview() {
   show('review');
   byId('review-title').textContent = calibration ? 'Calibration strip' : 'Choose your frame';
+  byId('review-hint').hidden = calibration;
   frames.hidden = calibration;
   byId('retake').hidden = calibration;
-  printButton.textContent = printer.directPrint ? 'Print receipt' : 'Open print dialog';
+  if (!calibration) buildFramePicker();
+  printButton.textContent = printer.directPrint ? 'Print receipt' : 'Print…';
   printButton.disabled = false;
   frames.disabled = false;
-  render();
-}
-
-function drawPanel(context, photo, x, y, width, height, thermal) {
-  context.save();
-  if (!thermal) context.filter = 'grayscale(1)';
-  context.drawImage(photo, x, y, width, height);
-  context.restore();
-  if (thermal) dither(context, x, y, width, height);
-}
-
-function dither(context, x, y, width, height) {
-  const pixels = context.getImageData(x, y, width, height);
-  const errors = new Float32Array((width + 2) * 2);
-  const row = width + 2;
-  for (let j = 0; j < height; j++) {
-    const current = (j % 2) * row;
-    const next = row - current;
-    errors.fill(0, next, next + row);
-    for (let i = 0; i < width; i++) {
-      const pixel = (j * width + i) * 4;
-      const gray = pixels.data[pixel] * .2126 + pixels.data[pixel + 1] * .7152 + pixels.data[pixel + 2] * .0722;
-      const adjusted = Math.max(0, Math.min(255, (gray - 128) * config.contrast + 134));
-      const index = i + 1;
-      const corrected = adjusted + errors[current + index];
-      const shade = corrected < 128 ? 0 : 255;
-      pixels.data.fill(shade, pixel, pixel + 3);
-      const error = (corrected - shade) / 16;
-      errors[current + index + 1] += error * 7;
-      errors[next + index - 1] += error * 3;
-      errors[next + index] += error * 5;
-      errors[next + index + 1] += error;
-    }
-  }
-  context.putImageData(pixels, x, y);
-}
-
-function compose(canvas, thermal) {
-  const context = canvas.getContext('2d', { willReadFrequently: thermal });
-  const { width, height } = canvas;
-  const frame = frames.querySelector(':checked')?.value || config.frame;
-  const unit = width / 576;
-  const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date());
-  context.fillStyle = '#fff';
-  context.fillRect(0, 0, width, height);
-  context.fillStyle = '#000';
-  context.textAlign = 'center';
-  context.font = `bold ${32 * unit}px Georgia`;
-  context.fillText(calibration ? 'PRINT CALIBRATION' : config.event, width / 2, 57 * unit, width - 50 * unit);
-  context.font = `${17 * unit}px monospace`;
-  context.fillText(calibration ? `${printer.width} dots · 80 mm paper` : date, width / 2, 84 * unit);
-
-  if (calibration) {
-    context.lineWidth = Math.max(1, 2 * unit);
-    context.strokeRect(4 * unit, 4 * unit, width - 8 * unit, height - 8 * unit);
-    for (let i = 0; i < 8; i++) {
-      const shade = Math.round(255 * i / 7);
-      context.fillStyle = `rgb(${shade},${shade},${shade})`;
-      context.fillRect((48 + i * 60) * unit, 112 * unit, 60 * unit, 50 * unit);
-    }
-    if (thermal) {
-      dither(context, Math.round(48 * unit), Math.round(112 * unit),
-        Math.round(480 * unit), Math.round(50 * unit));
-    }
-    const photoWidth = Math.round(width * .8);
-    const x = Math.round((width - photoWidth) / 2);
-    const y = Math.round(200 * unit);
-    drawPanel(context, demoImage(1), x, y, photoWidth, Math.round(photoWidth / 1.6), thermal);
-  } else {
-    const gap = Math.round(19 * unit);
-    const top = Math.round(110 * unit);
-    const panelWidth = Math.round(Math.min(width * .78, ((height - top - 66 * unit - gap * 3) / 4) * 1.6));
-    const panelHeight = Math.round(panelWidth / 1.6);
-    const x = Math.round((width - panelWidth) / 2);
-    photos.forEach((photo, index) => {
-      const y = top + index * (panelHeight + gap);
-      context.fillStyle = '#000';
-      context.lineWidth = Math.max(1, 2 * unit);
-      if (frame === 'film') {
-        context.fillRect(x - 22 * unit, y - 5 * unit, panelWidth + 44 * unit, panelHeight + 10 * unit);
-        context.fillStyle = '#fff';
-        for (const side of [x - 16 * unit, x + panelWidth + 7 * unit]) {
-          for (let notch = 10 * unit; notch < panelHeight - 10 * unit; notch += 24 * unit) {
-            context.fillRect(side, y + notch, 9 * unit, 12 * unit);
-          }
-        }
-      } else if (frame === 'ticket') {
-        context.setLineDash([6 * unit, 4 * unit]);
-        context.strokeRect(x - 10 * unit, y - 6 * unit, panelWidth + 20 * unit, panelHeight + 12 * unit);
-        context.setLineDash([]);
-      } else {
-        for (let dot = 0; dot < panelWidth; dot += 10 * unit) {
-          context.fillRect(x + dot, y - 6 * unit, 5 * unit, 3 * unit);
-          context.fillRect(x + dot, y + panelHeight + 3 * unit, 5 * unit, 3 * unit);
-        }
-        for (let dot = 0; dot < panelHeight; dot += 10 * unit) {
-          context.fillRect(x - 6 * unit, y + dot, 3 * unit, 5 * unit);
-          context.fillRect(x + panelWidth + 3 * unit, y + dot, 3 * unit, 5 * unit);
-        }
-      }
-      drawPanel(context, photo, x, y, panelWidth, panelHeight, thermal);
-    });
-  }
-  context.fillStyle = '#000';
-  context.fillText(calibration ? 'END OF TEST' : 'KEEP THIS MOMENT', width / 2, height - 24 * unit);
-}
-
-function render() {
-  receipt.width = printer.width * 2;
-  receipt.height = printer.height * 2;
-  receipt.style.setProperty('--receipt-width', `${printer.width / 8}mm`);
-  compose(receipt, false);
-  download.href = receipt.toDataURL('image/png');
-  download.download = calibration ? 'calibration-strip.png' : 'photo-receipt.png';
+  prepareDownload();
+  (frameList.querySelector(':checked') || printButton).focus();
 }
 
 async function print() {
@@ -287,79 +246,107 @@ async function print() {
   printButton.disabled = true;
   frames.disabled = true;
   const current = session;
+  const frame = selectedFrame();
   try {
-    const thermal = document.createElement('canvas');
-    thermal.width = printer.width;
-    thermal.height = printer.height;
-    compose(thermal, true);
+    render(printPreview, frame, 1, true);
     if (!printer.directPrint) {
-      const preview = receipt.getContext('2d');
-      preview.imageSmoothingEnabled = false;
-      preview.drawImage(thermal, 0, 0, receipt.width, receipt.height);
-      try {
-        window.print();
-      } finally {
-        if (current === session) render();
-      }
+      const height = printPreview.height / 8;
+      printPreview.style.setProperty('--print-width', `${printer.width / 8}mm`);
+      printPreview.style.setProperty('--print-height', `${height}mm`);
+      byId('print-page').textContent = `@page { size: 80mm ${height}mm; margin: 0; }`;
+      window.print();
       return;
     }
-    const context = thermal.getContext('2d');
-    const pixels = context.getImageData(0, 0, thermal.width, thermal.height).data;
-    const raster = new Uint8Array(pixels.length / 32);
-    for (let pixel = 0; pixel < pixels.length / 4; pixel++) {
-      if (pixels[pixel * 4] >= 128) raster[pixel >> 3] |= 128 >> (pixel % 8);
-    }
+
     const response = await fetch('/print', {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream' },
-      body: raster,
+      body: packRaster(printPreview),
     });
     if (!response.ok) throw new Error((await response.json()).error);
     if (current === session) {
       queued = true;
-      status.textContent = 'Receipt queued. Check the printer for your strip.';
+      printStatus.textContent = 'Receipt queued. Check the printer for your strip.';
     }
   } catch (error) {
-    if (current === session) status.textContent = `Print failed. ${error.message}`;
+    if (current === session) printStatus.textContent = `Print failed. ${error.message}`;
   } finally {
     printing = false;
     printButton.disabled = queued;
     frames.disabled = queued;
+    lastAction = Date.now();
   }
 }
 
 function applySettings() {
   byId('event-heading').textContent = config.event;
-  byId('printer-status').textContent = printer.directPrint ? 'Printer queue configured' : 'Browser printing mode';
+  byId('printer-status').textContent = printer.directPrint ? 'Local printer queue configured' : 'Printing uses your browser’s print dialog';
+  const sample = byId('sample-receipt');
+  const frame = templates.find(template => template.id === config.frame);
+  getDemoPhotos().then(portraits => renderReceipt(sample, {
+    frame, photos: portraits, event: config.event, footer: config.footer, date: dateFormat.format(new Date()),
+    width: 288, height: receiptHeight(frame) / 2,
+  })).catch(() => { sample.closest('figure').hidden = true; });
+}
+
+function updateDefaultFrame() {
+  const choice = byId('default-frame');
+  const current = choice.value || config.frame;
+  const checked = [...available.querySelectorAll(':checked')];
+  available.querySelector('input').setCustomValidity(checked.length ? '' : 'Choose at least one frame.');
+  choice.replaceChildren(...checked.map(input => {
+    const frame = templates.find(template => template.id === input.value);
+    return new Option(frame.name, frame.id);
+  }));
+  if (checked.some(input => input.value === current)) choice.value = current;
 }
 
 byId('settings-button').onclick = async () => {
   byId('event-name').value = config.event;
-  byId('default-frame').value = config.frame;
+  byId('event-footer').value = config.footer;
   byId('seconds').value = config.seconds;
   byId('contrast').value = config.contrast;
   byId('demo').checked = config.demo;
-  settingsDialog.returnValue = '';
-  settingsDialog.showModal();
+  available.replaceChildren(...templates.map(frame => {
+    const label = document.createElement('label');
+    label.className = 'check';
+    label.append(Object.assign(document.createElement('input'), {
+      type: 'checkbox', value: frame.id, checked: config.frames.includes(frame.id),
+    }), frame.name);
+    return label;
+  }));
+  updateDefaultFrame();
+  byId('default-frame').value = config.frame;
   const camera = byId('camera-choice');
   camera.replaceChildren(new Option('System default', ''));
+  if (config.camera) camera.add(new Option('Previously selected camera', config.camera));
+  camera.value = config.camera;
+
+  settingsDialog.returnValue = '';
+  settingsDialog.showModal();
   try {
     const devices = await navigator.mediaDevices.enumerateDevices();
-    devices.filter(device => device.kind === 'videoinput' && device.deviceId).forEach((device, i) => {
-      camera.add(new Option(device.label || `Camera ${i + 1}`, device.deviceId));
-    });
+    if (!settingsDialog.open) return;
+    const current = camera.value;
+    const cameras = devices.filter(device => device.kind === 'videoinput' && device.deviceId);
+    camera.replaceChildren(new Option('System default', ''), ...cameras.map((device, i) =>
+      new Option(device.label || `Camera ${i + 1}`, device.deviceId)));
+    if (current && !cameras.some(device => device.deviceId === current)) {
+      camera.add(new Option('Previously selected camera', current));
+    }
+    camera.value = current;
   } catch {
     // Demo mode and the default camera choice remain available.
   }
-  if (config.camera && !Array.from(camera.options).some(option => option.value === config.camera)) {
-    camera.add(new Option('Previously selected camera', config.camera));
-  }
-  camera.value = config.camera;
 };
+
+available.onchange = updateDefaultFrame;
 settingsDialog.addEventListener('close', () => {
   if (settingsDialog.returnValue !== 'save') return;
   config = {
-    event: byId('event-name').value.trim() || defaults.event,
+    event: byId('event-name').value.trim() || defaultSettings.event,
+    footer: byId('event-footer').value.trim(),
+    frames: [...available.querySelectorAll(':checked')].map(input => input.value),
     frame: byId('default-frame').value,
     camera: byId('camera-choice').value,
     seconds: Number(byId('seconds').value),
@@ -369,29 +356,35 @@ settingsDialog.addEventListener('close', () => {
   try { localStorage.setItem('receipt-booth-settings', JSON.stringify(config)); } catch {}
   applySettings();
 });
-byId('calibrate').onclick = () => {
+byId('calibrate').onclick = async () => {
   settingsDialog.close();
   reset();
+  const current = session;
+  const samples = await getDemoPhotos().catch(() => []);
+  if (current !== session || stage !== 'welcome') return;
   calibration = true;
+  photos = samples.slice(0, 1);
   showReview();
 };
 for (const id of ['start', 'retake']) byId(id).onclick = start;
 for (const id of ['cancel', 'done']) byId(id).onclick = reset;
-frames.onchange = render;
+frames.onchange = prepareDownload;
 printButton.onclick = print;
-for (const event of ['pointerdown', 'keydown']) {
-  document.addEventListener(event, () => { lastAction = Date.now(); });
+for (const event of ['pointerdown', 'keydown', 'wheel']) {
+  document.addEventListener(event, () => { lastAction = Date.now(); }, { passive: true });
 }
 setInterval(() => {
   if (stage === 'review' && !printing && Date.now() - lastAction > 120000) reset();
 }, 1000);
 applySettings();
+
 if (location.protocol === 'http:' && location.hostname === '127.0.0.1') {
   fetch('/settings').then(response => {
     if (!response.ok) throw new Error('Local printer settings unavailable.');
     return response.json();
   }).then(options => {
     printer = options;
+    if (stage === 'review' && !printing) showReview();
     applySettings();
   }).catch(() => {});
 }

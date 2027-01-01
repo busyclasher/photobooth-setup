@@ -6,7 +6,7 @@ import { deflateSync } from 'node:zlib';
 const port = Number(process.env.PORT || 8765);
 const printer = process.env.BOOTH_PRINTER;
 const width = Number(process.env.BOOTH_PRINT_DOTS || 576);
-const height = 1200;
+const allowedHeights = [624, 1200];
 if (!Number.isInteger(width) || width < 320 || width > 640 || width % 8) {
   throw new Error("BOOTH_PRINT_DOTS must be a multiple of 8 between 320 and 640.");
 }
@@ -15,10 +15,12 @@ const origin = `http://${host}:${port}`;
 const routes = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/booth.js': ['booth.js', 'text/javascript; charset=utf-8'],
+  '/receipt.js': ['receipt.js', 'text/javascript; charset=utf-8'],
+  '/sample-portraits.webp': ['sample-portraits.webp', 'image/webp'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
 };
 
-function makePrintPage(raster) {
+function makePrintPage(raster, height) {
   const mmToPoints = 72 / 25.4;
   const paperWidth = 80 * mmToPoints;
   const imageWidth = width / 8 * mmToPoints;
@@ -56,10 +58,11 @@ function makePrintPage(raster) {
   return Buffer.concat(chunks);
 }
 
-function queuePrint(page) {
+function queuePrint(page, height) {
   return new Promise((resolve, reject) => {
     const args = ['-d', printer, '-t', 'Photo booth receipt', '-o', 'job-sheets=none', '-o', 'print-scaling=none'];
-    if (process.env.BOOTH_MEDIA) args.push('-o', `media=${process.env.BOOTH_MEDIA}`);
+    const media = height === 624 ? process.env.BOOTH_SHORT_MEDIA : process.env.BOOTH_MEDIA;
+    if (media) args.push('-o', `media=${media}`);
     const processHandle = spawn('/usr/bin/lp', args, { timeout: 10000 });
     let output = '';
     processHandle.stdout.on('data', chunk => { output += chunk; });
@@ -80,13 +83,13 @@ const server = createServer(async (request, response) => {
     response.end(JSON.stringify(payload));
   };
   if (request.headers.host !== `${host}:${port}`) return json(403, { error: 'Use the local booth address.' });
-  if (request.method === 'GET' && request.url === '/settings') return json(200, { directPrint: Boolean(printer), width, height });
+  if (request.method === 'GET' && request.url === '/settings') return json(200, { directPrint: Boolean(printer), width, height: 1200 });
   if (request.method === 'POST' && request.url === '/print') {
     if (request.headers.origin !== origin) return json(403, { error: 'Print requests must come from the booth.' });
     if (!printer) return json(503, { error: 'The booth printer is not configured.' });
-    const expectedSize = width * height / 8;
-    if (request.headers['content-type'] !== 'application/octet-stream' ||
-        Number(request.headers['content-length']) !== expectedSize) {
+    const expectedSize = Number(request.headers['content-length']);
+    const height = expectedSize * 8 / width;
+    if (request.headers['content-type'] !== 'application/octet-stream' || !allowedHeights.includes(height)) {
       return json(400, { error: 'Invalid receipt raster.' });
     }
     try {
@@ -98,7 +101,7 @@ const server = createServer(async (request, response) => {
         chunks.push(chunk);
       }
       if (bytes !== expectedSize) return json(400, { error: 'Incomplete receipt raster.' });
-      await queuePrint(makePrintPage(Buffer.concat(chunks)));
+      await queuePrint(makePrintPage(Buffer.concat(chunks), height), height);
       return json(200, { queued: true });
     } catch (error) {
       return json(502, { error: error.message });

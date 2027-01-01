@@ -3,68 +3,95 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5eee0">
   <title>Receipt Booth</title>
   <link rel="stylesheet" href="/style.css">
+  <style id="print-page" media="print">@page { size: 80mm 150mm; margin: 0; }</style>
   <script type="module" src="/booth.js"></script>
 </head>
 <body>
-  <main>
-    <header><p class="wordmark">Receipt Booth</p><button id="settings-button" class="secondary">Operator settings</button></header>
+  <main class="shell">
+    <header class="masthead">
+      <p class="wordmark"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span> Receipt Booth</p>
+      <button id="settings-button" class="outline">Operator settings</button>
+    </header>
     <section id="welcome">
-      <h1 id="event-heading">Receipt Booth</h1>
-      <p>Four poses. One receipt.</p>
-      <button id="start">Start</button>
+      <div class="welcome-copy">
+        <h1 id="event-heading">Receipt Booth</h1>
+        <p>Four poses. One receipt.</p>
+        <button id="start" class="primary">Start <span aria-hidden="true">↗</span></button>
+      </div>
+      <figure class="sample">
+        <canvas id="sample-receipt" role="img" aria-label="Sample four-photo receipt"></canvas>
+        <figcaption>Sample receipt</figcaption>
+      </figure>
     </section>
+
     <section id="capture" hidden aria-label="Camera">
+      <div class="capture-top">
+        <h1 id="capture-title">Get in frame</h1>
+        <p id="shot">Pose 1 of 4</p>
+      </div>
       <div class="viewfinder">
         <video id="camera" autoplay muted playsinline hidden></video>
         <canvas id="demo-preview" width="640" height="400" hidden></canvas>
-        <strong id="count"></strong>
+        <span class="guides" aria-hidden="true"></span>
+        <strong id="count" aria-hidden="true"></strong>
+        <span id="flash" aria-hidden="true"></span>
       </div>
-      <div class="actions"><span id="shot"></span><button id="cancel" class="secondary">Cancel</button></div>
+      <button id="cancel" class="outline">Cancel</button>
     </section>
-    <section id="review" hidden aria-label="Receipt preview">
-      <div>
-        <h1 id="review-title">Choose your frame</h1>
+
+    <section id="review" hidden aria-labelledby="review-title">
+      <div class="review-layout">
+        <div class="review-copy">
+          <h1 id="review-title">Choose your frame</h1>
+          <p id="review-hint">Each frame uses the same four poses.</p>
+        </div>
+        <div class="receipt-stage">
+          <canvas id="receipt" role="img" aria-label="Your photo receipt"></canvas>
+        </div>
         <fieldset id="frames">
-          <legend>Frame</legend>
-          <label><input type="radio" name="frame" value="stamp"> Postage Stamp</label>
-          <label><input type="radio" name="frame" value="film"> Classic Film</label>
-          <label><input type="radio" name="frame" value="ticket"> Event Ticket</label>
+          <legend>Receipt frames</legend>
+          <div id="frame-list" class="frame-list"></div>
         </fieldset>
+      </div>
+      <div class="action-bar" aria-label="Receipt actions">
+        <p id="print-status" role="status"></p>
         <div class="actions">
-          <button id="print-button">Print receipt</button>
-          <a id="download" download="photo-receipt.png">Download PNG</a>
-          <button id="retake" class="secondary">Retake</button>
-          <button id="done" class="secondary">Done</button>
+          <button id="print-button" class="primary">Print receipt</button>
+          <a id="download" class="outline" download="photo-receipt.png">Download PNG</a>
+          <button id="retake" class="quiet">Retake</button>
+          <button id="done" class="quiet">Done</button>
         </div>
       </div>
-      <canvas id="receipt" aria-label="Black-and-white photo receipt" width="1152" height="2400"></canvas>
     </section>
     <p id="status" role="status"></p>
   </main>
-  <dialog id="settings">
-    <form method="dialog">
-      <h2>Operator settings</h2>
-      <label>Event name <input id="event-name" maxlength="36"></label>
-      <label>Default frame
-        <select id="default-frame">
-          <option value="stamp">Postage Stamp</option>
-          <option value="film">Classic Film</option>
-          <option value="ticket">Event Ticket</option>
-        </select>
-      </label>
-      <label>Camera <select id="camera-choice"><option value="">System default</option></select></label>
-      <label>Seconds per pose <input id="seconds" type="number" required min="1" max="10"></label>
-      <label>Print contrast <input id="contrast" type="range" min="0.7" max="1.8" step="0.1"></label>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form id="settings-form" method="dialog">
+      <h2 id="settings-title">Operator settings</h2>
+      <div class="setting-grid">
+        <label>Event name <input id="event-name" maxlength="60"></label>
+        <label>Receipt footer <input id="event-footer" maxlength="72" placeholder="Optional"></label>
+      </div>
+      <fieldset class="available"><legend>Guest frames</legend><div id="available-frames"></div></fieldset>
+      <div class="setting-grid">
+        <label>Default frame <select id="default-frame"></select></label>
+        <label>Camera <select id="camera-choice"><option value="">System default</option></select></label>
+        <label>Seconds per pose <input id="seconds" type="number" required min="1" max="10"></label>
+        <label>Print contrast <input id="contrast" type="range" min="0.7" max="1.8" step="0.1"></label>
+      </div>
       <label class="check"><input id="demo" type="checkbox"> Demo mode</label>
       <p id="printer-status"></p>
       <div class="actions">
-        <button value="save">Save</button>
-        <button type="button" id="calibrate" class="secondary">Calibration strip</button>
-        <button value="cancel" formnovalidate class="secondary">Cancel</button>
+        <button value="save" class="primary">Save</button>
+        <button type="button" id="calibrate" class="outline">Calibration strip</button>
+        <button value="cancel" formnovalidate class="quiet">Cancel</button>
       </div>
     </form>
   </dialog>
+  <canvas id="print-receipt" aria-hidden="true"></canvas>
 </body>
 </html>
