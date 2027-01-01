@@ -237,7 +237,7 @@ function messageStrip(ctx, panels, accent, message) {
   const middle = (top + bottom) / 2 + size * .35;
   lines.forEach((line, i) => text(ctx, line, 288, middle + (i - (lines.length - 1) / 2) * size * 1.13, 478, `bold ${size}px ${sans}`));
 
-  ['Sealed', 'Pulled', 'Opened', 'Kept'].forEach((label, index) => {
+  ['Whole', 'Crack!', 'Opened', 'Kept'].forEach((label, index) => {
     const panel = panels[index];
     const onRight = index % 2 === 0;
     const x = onRight ? panel.x + panel.w + 16 : panel.x - 16;
@@ -272,9 +272,9 @@ export const templates = [
     title: { x: 288, y: 92, width: 510, align: 'center', twoLine: 23 }, dateLine: 122,
   },
 ];
-// Only offered in "Message for you" sessions, so it is kept apart from the frames an operator can enable.
+// Only offered in Fortune cookie sessions, so it is kept apart from the frames an operator can enable.
 export const messageFrame = {
-  id: 'message', name: 'Message Strip', category: 'event', description: 'Your message, printed between the pull and the reaction.',
+  id: 'message', name: 'Fortune Strip', category: 'event', description: 'Your fortune, printed between the crack and the reaction.',
   paperHeight: SHEET.tall, font: `bold 30px ${sans}`, margin: 60, gap: 16, top: 92, bottom: 66, band: 190, stagger: 62, radius: 12, decorate: messageStrip,
   title: { x: 288, y: 46, width: 510, align: 'center', twoLine: 21 }, dateLine: 75,
 };

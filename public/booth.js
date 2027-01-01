@@ -210,7 +210,7 @@ function messageStyle() {
   return config.style === 'message';
 }
 
-// Message for you sessions add their own frame in front of the ones the operator enabled.
+// Fortune cookie sessions add their own frame in front of the ones the operator enabled.
 function offeredFrames() {
   return messageStyle() ? [messageFrame.id, ...config.frames] : config.frames;
 }
@@ -350,7 +350,7 @@ function render(canvas, frame, scale = 1, thermal = false) {
 function prepareDownload() {
   const frame = selectedFrame();
   render(receipt, frame, Math.ceil(1152 / printer.width));
-  const reading = frame === messageFrame ? `. Your message: ${guestMessage}` : '';
+  const reading = frame === messageFrame ? `. Your fortune: ${guestMessage}` : '';
   receipt.setAttribute('aria-label', calibration ? 'Calibration strip' : `${frame.name} photo receipt${reading}`);
   download.href = receipt.toDataURL('image/png');
   download.download = calibration ? 'calibration-strip.png' : `photo-receipt-${frame.id}.png`;

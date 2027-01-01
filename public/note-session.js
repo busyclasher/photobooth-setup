@@ -1,4 +1,4 @@
-// "Message for you": the camera, the ways to pull the note open, the four photos and the words on screen.
+// The fortune cookie session: the camera, the ways to pull the cookie open, the four photos and the words on screen.
 // Hands, dragging and holding a button all drive the same note in note-pull.js.
 import { createArt } from './note-art.js';
 import { createPull } from './note-pull.js';
@@ -11,6 +11,7 @@ const noGripAfter = 16000;
 const leftAfter = 60000;
 const leavingWarning = 15000;
 const shortestPress = 300;
+const regrabWithin = 2000;
 const capturedTime = 1100;
 const reactionAfter = 1000;
 const photoWidth = 640;
@@ -18,7 +19,7 @@ const photoHeight = 400;
 
 const markup = `
   <div class="capture-top">
-    <h1 class="note-title" tabindex="-1">A wish for you</h1>
+    <h1 class="note-title" tabindex="-1">Your fortune cookie</h1>
     <p class="note-shot"></p>
   </div>
   <p class="note-cue" role="status"></p>
@@ -32,7 +33,7 @@ const markup = `
   </div>
   <p class="note-message" role="status"></p>
   <div class="actions note-actions">
-    <button type="button" class="primary note-hold" hidden>Hold to open</button>
+    <button type="button" class="primary note-hold" hidden>Hold to crack it</button>
     <button type="button" class="outline note-touch" hidden>Open by touch</button>
     <button type="button" class="outline note-leave">Cancel</button>
   </div>`;
@@ -73,6 +74,7 @@ export function createNoteSession(root, { onDone, onLeave, onError }) {
   let frame = 0;
   let last = 0;
   let owners = { left: null, right: null };
+  let lost = {};
   let press = { down: false, amount: 0, since: 0, auto: false };
   let waiting = { hands: 0, grip: 0 };
   let lastActive = 0;
@@ -114,16 +116,30 @@ export function createNoteSession(root, { onDone, onLeave, onError }) {
   }
   const sideOf = owner => sides.find(side => owners[side] === owner);
 
-  function followHands(hands) {
+  function followHands(hands, now) {
     for (const side of sides) {
       const owner = owners[side];
-      if (typeof owner === 'string' && owner.startsWith('hand-') && !hands.some(hand => hand.gripping && owner === `hand-${hand.id}`)) drop(owner);
+      if (typeof owner !== 'string' || !owner.startsWith('hand-')) continue;
+      const hand = hands.find(item => owner === `hand-${item.id}`);
+      if (hand?.gripping) continue;
+      // The camera lost sight of this hand, rather than the guest letting go.
+      if (!hand) lost[side] = { at: now, dx: pull.note.held[side].dx, dy: pull.note.held[side].dy };
+      drop(owner);
     }
     for (const hand of hands) {
       if (!hand.gripping) continue;
       const owner = `hand-${hand.id}`;
       const side = sideOf(owner);
       if (side) { pull.move(side, hand); continue; }
+      // A hand that comes back mid-pull is already away from the cookie, so it picks up where it left off.
+      const back = hand.x < pull.note.x ? 'left' : 'right';
+      if (!owners[back] && lost[back] && now - lost[back].at < regrabWithin) {
+        take(back, owner, hand);
+        Object.assign(pull.note.held[back], { dx: lost[back].dx, dy: lost[back].dy });
+        pull.move(back, hand);
+        delete lost[back];
+        continue;
+      }
       const reach = Math.max(70, size.half * 0.8);
       const free = sides.filter(name => !owners[name])
         .map(name => { const tab = pull.tab(name); return { name, gap: Math.hypot(tab.x - hand.x, tab.y - hand.y) }; })
@@ -164,18 +180,18 @@ export function createNoteSession(root, { onDone, onLeave, onError }) {
     if (now - lastActive > leftAfter - leavingWarning) return say('Still there? The booth will close soon.');
     if (mode === 'touch') {
       if (held) return say('Keep going…');
-      return say(struggled ? 'Almost! Try again.' : `${notice} Drag one side of the note, or hold the button.`.trim());
+      return say(struggled ? 'Almost! Try again.' : `${notice} Drag one side of the cookie, or hold the button.`.trim());
     }
     if (!tracker?.ready) return say('Getting ready…');
     if (hands.length) waiting.hands = now;
     if (held) waiting.grip = now;
     if (!waiting.hands) waiting = { hands: now, grip: now };
     if (now - waiting.hands > noHandsAfter || now - waiting.grip > noGripAfter) offerTouch();
-    if (held === 2) return say('Now pull it open!');
-    if (held === 1) return say('Pinch the other side too, or just pull.');
-    if (!hold.hidden) return say(hands.length ? 'Pinch the note and pull, or hold the button.' : 'Can’t see your hands. Drag the note, or hold the button.');
+    if (held === 2) return say('Now crack it open!');
+    if (held === 1) return say('Pinch the other end too, or just pull.');
+    if (!hold.hidden) return say(hands.length ? 'Pinch the cookie and pull, or hold the button.' : 'Can’t see your hands. Drag the cookie, or hold the button.');
     if (struggled) return say('Almost! Pinch and pull again.');
-    say(hands.length ? 'Pinch both sides of the note.' : 'Show your hands to the camera.');
+    say(hands.length ? 'Pinch both ends of the cookie.' : 'Show your hands to the camera.');
   }
 
   function offerTouch() {
@@ -232,7 +248,7 @@ export function createNoteSession(root, { onDone, onLeave, onError }) {
     tracker?.close();
     tracker = undefined;
     showSample(2);
-    say('Here’s your wish for the year!');
+    say('Here’s your fortune!');
     spoken.textContent = message;
     // Keep the button's space, so Cancel never slides under the finger of someone still tapping.
     hold.classList.add('spent');
@@ -252,7 +268,7 @@ export function createNoteSession(root, { onDone, onLeave, onError }) {
         if (mode === 'hands') {
           tracker?.look();
           hands = tracker?.at(now) || [];
-          followHands(hands);
+          followHands(hands, now);
         }
         followPress(now, dt);
         const events = pull.step(dt) || [];
@@ -343,7 +359,7 @@ export function createNoteSession(root, { onDone, onLeave, onError }) {
       last = performance.now();
       frame = requestAnimationFrame(tick);
 
-      say('Photo 1: smile with your sealed note!');
+      say('Photo 1: smile with your cookie!');
       await countdown(current);
       if (current !== run) return;
       snap(0);
@@ -356,6 +372,7 @@ export function createNoteSession(root, { onDone, onLeave, onError }) {
       if (owners.left === 'press' || owners.right === 'press') drop('press');
       press.amount = 0;
       pull.unlock();
+      lost = {};
       waiting = { hands: 0, grip: 0 };
       struggled = false;
       lastActive = performance.now();
@@ -371,7 +388,7 @@ export function createNoteSession(root, { onDone, onLeave, onError }) {
 
       showSample(3);
       shotLabel.textContent = 'Photo 4 of 4';
-      say('Last photo: pose with your wish!');
+      say('Last photo: pose with your fortune!');
       await countdown(current);
       if (current !== run) return;
       snap(3);
