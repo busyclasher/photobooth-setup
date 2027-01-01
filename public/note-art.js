@@ -204,7 +204,7 @@ export function createArt(canvas, { calm = false } = {}) {
   let message = '';
   let flying = null;
   let tornAt = 0;
-  let flecks = [];
+  let burst;
 
   function resize(nextWidth, nextHeight) {
     width = nextWidth;
@@ -222,7 +222,7 @@ export function createArt(canvas, { calm = false } = {}) {
   function setMessage(text) {
     message = text;
     flying = null;
-    flecks = [];
+    burst = null;
     strip = makeStrip(text, size, theme, ratio);
   }
 
@@ -348,11 +348,7 @@ export function createArt(canvas, { calm = false } = {}) {
       left: { ...places.left, vx: -launch, vy: -70, spin: -1.3 },
       right: { ...places.right, vx: launch, vy: -90, spin: 1.1 },
     };
-    flecks = calm ? [] : Array.from({ length: 16 }, (_, i) => ({
-      x: note.x, y: note.y + (rough(i) - 0.5) * size.tall,
-      vx: (rough(i + 20) - 0.5) * 380, vy: -60 - rough(i + 40) * 230,
-      size: 2 + rough(i + 60) * 4, turn: rough(i + 80) * 6, bright: i % 4 === 0,
-    }));
+    burst = { x: note.x, y: note.y, seed: Math.random() * 100 };
   }
 
   // The message unrolls in short pushes, one row at a time, like a receipt printer.
@@ -386,6 +382,40 @@ export function createArt(canvas, { calm = false } = {}) {
       ctx.beginPath();
       ctx.roundRect(left - 2, top + visible - radius, wide + 4, radius * 2, Math.min(radius, 6));
       ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Paper confetti bursts from the tear and is still drifting down when the reaction photo is taken.
+  // It stays behind the message and is gone before the last pose. With reduced motion it holds still.
+  function drawConfetti(age) {
+    const fade = clamp(age / (calm ? 200 : 60)) * (1 - clamp((age - 2700) / 800));
+    if (!burst || !fade) return;
+    const seconds = calm ? 1.85 : age / 1000;
+    const drag = 2.6;
+    const thrown = (1 - Math.exp(-drag * seconds)) / drag;
+    const colours = [theme.accent, theme.bright, theme.paper, theme.accent, theme.tint];
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.shadowColor = 'rgba(20,10,35,.3)';
+    ctx.shadowBlur = 3 * ratio;
+    for (let i = 0; i < 80; i++) {
+      const pick = n => rough(burst.seed + i * 1.7 + n * 31);
+      // More pieces fly to the sides than straight up, which keeps faces clear.
+      const sideways = (i % 2 ? 1 : -1) * pick(1) ** 0.55 * width * 1.5;
+      const fall = height * (0.1 + pick(2) * 0.12);
+      const up = -height * (0.5 + pick(3) * 2.1);
+      const long = clamp(width * 0.014, 6, 13) * (0.7 + pick(4) * 0.6);
+      ctx.save();
+      ctx.translate(
+        burst.x + sideways * thrown + Math.sin(seconds * 2.4 + pick(5) * 6) * width * 0.012 * Math.min(1, seconds),
+        burst.y + fall * seconds + (up - fall) * thrown,
+      );
+      ctx.rotate(pick(6) * 6 + seconds * (pick(7) - 0.5) * 5);
+      ctx.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(seconds * (1.5 + pick(8) * 2) + pick(9) * 6)));
+      ctx.fillStyle = colours[i % colours.length];
+      ctx.fillRect(-long / 2, -long * 0.3, long, long * 0.6);
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -441,6 +471,7 @@ export function createArt(canvas, { calm = false } = {}) {
       return;
     }
     const age = now - tornAt;
+    drawConfetti(age);
     drawStrip(age);
     const fade = 1 - clamp((age - (calm ? 0 : 260)) / (calm ? 180 : 520));
     if (flying && fade > 0) {
@@ -455,27 +486,11 @@ export function createArt(canvas, { calm = false } = {}) {
         paintHalf(side, flying.shown, { ...half, alpha: fade });
       }
     }
-    if (age < 1400) {
-      for (const fleck of flecks) {
-        fleck.vy += 620 * dt;
-        fleck.x += fleck.vx * dt;
-        fleck.y += fleck.vy * dt;
-        fleck.turn += dt * 5;
-        ctx.save();
-        ctx.globalAlpha = clamp((1400 - age) / 500);
-        ctx.translate(fleck.x, fleck.y);
-        ctx.rotate(fleck.turn);
-        ctx.fillStyle = fleck.bright ? theme.bright : theme.paper;
-        ctx.fillRect(-fleck.size / 2, -fleck.size / 2, fleck.size, fleck.size * 0.7);
-        ctx.restore();
-      }
-    }
   }
 
   function clear() {
     message = '';
-    strip = flying = null;
-    flecks = [];
+    strip = flying = burst = null;
     canvas.width = canvas.height = 1;
     for (const layer of Object.values(layers)) layer.width = layer.height = 1;
   }
