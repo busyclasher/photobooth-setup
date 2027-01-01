@@ -18,7 +18,7 @@ const photoHeight = 400;
 
 const markup = `
   <div class="capture-top">
-    <h1 class="note-title" tabindex="-1">A message for you</h1>
+    <h1 class="note-title" tabindex="-1">A wish for you</h1>
     <p class="note-shot"></p>
   </div>
   <p class="note-cue" role="status"></p>
@@ -232,7 +232,7 @@ export function createNoteSession(root, { onDone, onLeave, onError }) {
     tracker?.close();
     tracker = undefined;
     showSample(2);
-    say('Here’s your message.');
+    say('Here’s your wish for the year!');
     spoken.textContent = message;
     // Keep the button's space, so Cancel never slides under the finger of someone still tapping.
     hold.classList.add('spent');
@@ -371,7 +371,7 @@ export function createNoteSession(root, { onDone, onLeave, onError }) {
 
       showSample(3);
       shotLabel.textContent = 'Photo 4 of 4';
-      say('Last photo: pose with your message!');
+      say('Last photo: pose with your wish!');
       await countdown(current);
       if (current !== run) return;
       snap(3);

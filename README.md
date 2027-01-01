@@ -30,7 +30,7 @@ Digital receipts use violet accents. Thermal prints use the same layout in pure 
 
 This is the default session style for the CallBridge preset. The Receipt Booth preset starts with **Four poses**. Change either under **Operator settings → Session style**; each preset keeps its own choice.
 
-Guests see themselves with a folded paper note. They pinch both sides on camera and pull until it tears, and a short message unrolls. The four photos tell that story:
+Guests see themselves with a folded paper note. They pinch both sides on camera and pull until it tears. Paper confetti bursts out and a wish for the year unrolls. The four photos tell that story:
 
 1. Holding the sealed note, after a countdown.
 2. Mid-pull, taken automatically.

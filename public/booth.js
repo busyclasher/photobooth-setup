@@ -100,7 +100,7 @@ let lastAction = Date.now();
 let demoPhotos;
 let guestMessage = '';
 let noteMode = 'hands';
-const sampleMessage = 'You make hello look easy.';
+const sampleMessage = 'May your plans make it out of the group chat.';
 
 function show(next) {
   if (stage === 'gallery' && next !== stage) clearGallery();
