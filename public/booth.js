@@ -27,11 +27,11 @@ const presets = {
   },
   callbridge: {
     theme: '#fafafa', reviewTitle: 'Your keepsake',
-    copy: { event: 'CallBridge Photo Booth', tagline: 'Four poses. One keepsake.', footer: 'callbridge.sg', date: '', style: 'poses', frame: 'conversation', frames: callBridgeFirst, frameOrder: callBridgeFirst },
+    copy: { event: 'CallBridge Photo Booth', tagline: 'Four poses. One keepsake.', footer: 'callbridge.sg', date: '', style: 'message', frame: 'conversation', frames: callBridgeFirst, frameOrder: callBridgeFirst },
   },
 };
 const defaultSettings = {
-  preset: 'classic', ...presets.classic.copy, profiles: {},
+  preset: 'callbridge', ...presets.callbridge.copy, profiles: {},
   camera: '', seconds: 3, contrast: 1.1, demo: false, flash: true,
 };
 const capturedTime = 1100;
@@ -49,12 +49,14 @@ let config = { ...defaultSettings };
 let savedSettings;
 try {
   savedSettings = JSON.parse(localStorage.getItem('receipt-booth-settings'));
-  config = { ...config, ...savedSettings };
+  // Settings saved before presets or session styles existed keep the classic look and Four poses.
+  if (savedSettings) config = { ...config, preset: 'classic', ...presets.classic.copy, ...savedSettings };
 } catch {
   // The booth still works if browser storage is unavailable.
 }
 if (!Object.hasOwn(presets, config.preset)) config.preset = 'classic';
 if (!config.profiles || typeof config.profiles !== 'object') config.profiles = {};
+for (const profile of Object.values(config.profiles)) if (profile) profile.style ??= 'poses';
 const originalFrames = ['stamp', 'film', 'ticket', 'proof', 'news', 'contact'];
 
 function normalizeFrames(copy) {

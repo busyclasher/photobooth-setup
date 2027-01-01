@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="callbridge">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5eee0">
-  <title>Receipt Booth</title>
+  <meta name="theme-color" content="#fafafa">
+  <title>CallBridge Photo Booth</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/note.css">
@@ -14,18 +14,18 @@
 <body>
   <main class="shell">
     <header class="masthead">
-      <p id="classic-mark" class="wordmark"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span> Receipt Booth</p>
-      <p id="callbridge-mark" class="wordmark" hidden><img src="/callbridge-logo.png" width="720" height="194" alt="CallBridge"></p>
+      <p id="classic-mark" class="wordmark" hidden><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span> Receipt Booth</p>
+      <p id="callbridge-mark" class="wordmark"><img src="/callbridge-logo.png" width="720" height="194" alt="CallBridge"></p>
       <button id="settings-button" class="outline">Operator settings</button>
     </header>
     <section id="welcome">
       <div class="welcome-copy">
-        <h1 id="event-heading">Receipt Booth</h1>
-        <p id="event-tagline">Four poses. One receipt.</p>
-        <p id="message-intro" hidden>Pinch the note on camera and pull it open. The booth takes four photos, and two are surprises.</p>
+        <h1 id="event-heading">CallBridge Photo Booth</h1>
+        <p id="event-tagline" hidden>Four poses. One keepsake.</p>
+        <p id="message-intro">Pinch the note on camera and pull it open. The booth takes four photos, and two are surprises.</p>
         <div class="actions welcome-actions">
           <button id="start" class="primary">Start <span aria-hidden="true">↗</span></button>
-          <button id="start-touch" class="outline" hidden>Open by touch</button>
+          <button id="start-touch" class="outline">Open by touch</button>
           <button id="browse-frames" class="outline">Browse frames</button>
         </div>
         <label class="check flash-choice"><input id="no-flash" type="checkbox"> No screen flash</label>

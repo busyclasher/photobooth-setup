@@ -20,13 +20,15 @@ Open [http://127.0.0.1:8765](http://127.0.0.1:8765) in Chrome and allow camera a
 
 ## Event presets
 
-In **Operator settings**, set **Event preset** to **CallBridge** for the CallBridge theme, event copy and three matching frames: Conversation Strip, Across the Bridge, and Signal & Studio. Each preset keeps its own event name, date, welcome message, footer and frame choices, so switching back restores the previous setup. Camera, timing, flash and print settings are shared. Leave **Event date** empty to use the current date.
+A new device opens with the **CallBridge** preset and the **Message for you** session style. Devices with saved settings keep them. For the neutral look, set **Event preset** to **Receipt Booth** in **Operator settings**.
+
+CallBridge has its own theme, event copy and three matching frames: Conversation Strip, Across the Bridge, and Signal & Studio. Each preset keeps its own event name, date, welcome message, footer and frame choices, so switching back restores the previous setup. Camera, timing, flash and print settings are shared. Leave **Event date** empty to use the current date.
 
 Digital receipts use violet accents. Thermal prints use the same layout in pure black and white. The logo in `public/callbridge-logo.png` is the one published on [callbridge.sg](https://callbridge.sg).
 
 ## Message for you
 
-In **Operator settings**, set **Session style** to **Message for you**. Each preset keeps its own style, and **Four poses** is the default.
+This is the default session style for the CallBridge preset. The Receipt Booth preset starts with **Four poses**. Change either under **Operator settings → Session style**; each preset keeps its own choice.
 
 Guests see themselves with a folded paper note. They pinch both sides on camera and pull until it tears, and a short message unrolls. The four photos tell that story:
 
