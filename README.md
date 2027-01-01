@@ -1,6 +1,6 @@
 # Receipt Booth
 
-An offline browser kiosk for a Mac, webcam and 80 mm thermal receipt printer. Guests take four timed poses, preview their photos in six frames, and print a receipt or download a PNG.
+An offline browser kiosk for a Mac, webcam and 80 mm thermal receipt printer. Guests take four timed poses, preview their photos in ten frames, and print a receipt or download a PNG.
 
 ## Hosted on Vercel
 
@@ -16,13 +16,13 @@ Install Node.js 20 or newer, then run:
 node server.mjs
 ```
 
-Open [http://127.0.0.1:8765](http://127.0.0.1:8765) in Chrome and allow camera access when you start. To try the entire flow without hardware, open **Operator settings**, enable **Demo mode**, and save. The kiosk uses original generated sample portraits in this mode. Operator settings also lets you select the guest frames, choose the default and add a receipt footer. **Calibration strip** opens a test page for checking the printable width and contrast.
+Open [http://127.0.0.1:8765](http://127.0.0.1:8765) in Chrome and allow camera access when you start. To try the entire flow without hardware, open **Operator settings**, enable **Demo mode**, and save. The kiosk uses original generated sample portraits in this mode. **Start** uses the default frame. **Browse frames** lets guests compare samples before capture, and **Change frame** opens the gallery with their four captured photos. In Operator settings, enable or reorder the guest frames, choose the default and add an optional receipt footer. **Calibration strip** opens a test page for checking the printable width and contrast.
 
 ## Connect the printer on macOS
 
 1. Add the printer using its macOS driver in **System Settings → Printers & Scanners**.
 2. Run `lpstat -p` to find its queue name. Use `lpoptions -p YOUR_QUEUE -l` to identify the driver's roll media options.
-3. Start the booth with the queue name. If the driver requires an explicit media size, use `BOOTH_MEDIA` for the 80 × 150 mm layouts and `BOOTH_SHORT_MEDIA` for the 80 × 78 mm Contact Sheet.
+3. Start the booth with the queue name. If the driver requires an explicit media size, use `BOOTH_MEDIA` for the 80 × 150 mm layouts and `BOOTH_SHORT_MEDIA` for 80 × 78 mm grid layouts.
 
    ```sh
    BOOTH_PRINTER=YOUR_QUEUE node server.mjs

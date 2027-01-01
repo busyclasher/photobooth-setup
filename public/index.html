@@ -19,12 +19,43 @@
       <div class="welcome-copy">
         <h1 id="event-heading">Receipt Booth</h1>
         <p>Four poses. One receipt.</p>
-        <button id="start" class="primary">Start <span aria-hidden="true">↗</span></button>
+        <div class="actions welcome-actions">
+          <button id="start" class="primary">Start <span aria-hidden="true">↗</span></button>
+          <button id="browse-frames" class="outline">Browse frames</button>
+        </div>
       </div>
       <figure class="sample">
         <canvas id="sample-receipt" role="img" aria-label="Sample four-photo receipt"></canvas>
         <figcaption>Sample receipt</figcaption>
       </figure>
+    </section>
+
+    <section id="gallery" hidden aria-labelledby="gallery-title">
+      <div class="gallery-heading">
+        <h1 id="gallery-title" tabindex="-1">Browse frames</h1>
+        <button id="gallery-back" class="quiet">Back</button>
+      </div>
+      <div class="gallery-layout">
+        <div class="gallery-results">
+          <div class="frame-filters" role="group" aria-label="Filter frames">
+            <button type="button" data-category="all" aria-pressed="true">All</button>
+            <button type="button" data-category="strips" aria-pressed="false">Strips</button>
+            <button type="button" data-category="grids" aria-pressed="false">Grids</button>
+            <button type="button" data-category="event" aria-pressed="false">Event</button>
+          </div>
+          <p id="gallery-empty" hidden>No enabled frames in this category.</p>
+          <p id="gallery-message" role="status"></p>
+          <div id="gallery-cards" class="gallery-cards"></div>
+        </div>
+        <aside id="gallery-detail" class="gallery-detail" aria-labelledby="gallery-frame-name">
+          <div class="detail-paper"><canvas id="gallery-canvas" role="img" aria-label="Selected frame preview"></canvas></div>
+          <div class="detail-copy">
+            <h2 id="gallery-frame-name"></h2>
+            <p id="gallery-description"></p>
+            <button id="use-frame" class="primary">Use this frame</button>
+          </div>
+        </aside>
+      </div>
     </section>
 
     <section id="capture" hidden aria-label="Camera">
@@ -45,16 +76,13 @@
     <section id="review" hidden aria-labelledby="review-title">
       <div class="review-layout">
         <div class="review-copy">
-          <h1 id="review-title">Choose your frame</h1>
-          <p id="review-hint">Each frame uses the same four poses.</p>
+          <h1 id="review-title">Your receipt</h1>
+          <p id="review-hint"></p>
+          <button id="change-frame" class="outline">Change frame</button>
         </div>
         <div class="receipt-stage">
           <canvas id="receipt" role="img" aria-label="Your photo receipt"></canvas>
         </div>
-        <fieldset id="frames">
-          <legend>Receipt frames</legend>
-          <div id="frame-list" class="frame-list"></div>
-        </fieldset>
       </div>
       <div class="action-bar" aria-label="Receipt actions">
         <p id="print-status" role="status"></p>
@@ -76,7 +104,11 @@
         <label>Event name <input id="event-name" maxlength="60"></label>
         <label>Receipt footer <input id="event-footer" maxlength="72" placeholder="Optional"></label>
       </div>
-      <fieldset class="available"><legend>Guest frames</legend><div id="available-frames"></div></fieldset>
+      <fieldset class="available">
+        <legend>Guest frames</legend>
+        <p class="setting-hint">Enable frames and use the arrows to set their display order.</p>
+        <ol id="available-frames"></ol>
+      </fieldset>
       <div class="setting-grid">
         <label>Default frame <select id="default-frame"></select></label>
         <label>Camera <select id="camera-choice"><option value="">System default</option></select></label>

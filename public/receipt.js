@@ -57,17 +57,47 @@ function contact(ctx, { x, y, w, h }, index) {
   text(ctx, String(index + 1).padStart(2, '0'), x, y + h + 17, 25, `11px ${mono}`, 'left');
 }
 
+function ledger(ctx, { x, y, w, h }, index) {
+  rule(ctx, x - 42, y - 3, w + 49, [3, 4]);
+  rule(ctx, x - 42, y + h + 4, w + 49, [3, 4]);
+  text(ctx, String(index + 1).padStart(2, '0'), x - 25, y + h / 2 + 7, 30, `bold 15px ${mono}`);
+}
+
+function darkroom(ctx, { x, y, w, h }, index) {
+  ctx.strokeRect(x - 4, y - 4, w + 8, h + 8);
+  const left = x + 6;
+  rule(ctx, left, y + h + 10, 15);
+  text(ctx, `NEG ${index + 1}`, x + w, y + h + 17, 62, `italic 12px ${serif}`, 'right');
+}
+
+function gala(ctx, { x, y, w, h }, index) {
+  ctx.strokeRect(x - 9, y - 5, w + 18, h + 10);
+  rule(ctx, x - 18, y + h / 2, 8);
+  rule(ctx, x + w + 10, y + h / 2, 8);
+  text(ctx, ['I', 'II', 'III', 'IV'][index], x - 24, y + 13, 20, `italic 12px ${serif}`, 'right');
+}
+
+function dateCard(ctx, { x, y, w, h }, index) {
+  rule(ctx, x, y - 4, w);
+  rule(ctx, x, y + h + 5, w, [1, 3]);
+  text(ctx, `#${index + 1}`, x + w, y + h + 17, 24, `bold 12px ${sans}`, 'right');
+}
+
 export const templates = [
-  { id: 'stamp', name: 'Postage Stamp', font: `italic bold 43px ${serif}`, margin: 76, gap: 19, border: stamp },
-  { id: 'film', name: 'Classic Film', font: `bold 35px ${mono}`, margin: 89, gap: 19, border: film },
-  { id: 'ticket', name: 'Event Ticket', font: `900 43px ${sans}`, margin: 87, gap: 18, border: ticket },
-  { id: 'proof', name: 'Studio Proof', font: `32px ${serif}`, margin: 104, gap: 29, border: proof },
-  { id: 'news', name: 'Newspaper Column', font: `900 47px ${serif}`, margin: 74, gap: 24, border: column },
-  { id: 'contact', name: 'Contact Sheet', font: `bold 34px ${mono}`, margin: 36, gap: 25, border: contact, columns: 2 },
+  { id: 'stamp', name: 'Postage Stamp', category: 'strips', description: 'Perforated edges and a circular postmark.', paperHeight: SHEET.tall, font: `italic bold 43px ${serif}`, margin: 76, gap: 19, border: stamp },
+  { id: 'film', name: 'Classic Film', category: 'strips', description: 'Four numbered exposures between sprocket holes.', paperHeight: SHEET.tall, font: `bold 35px ${mono}`, margin: 89, gap: 19, border: film },
+  { id: 'ticket', name: 'Event Ticket', category: 'event', description: 'Bold event type and dotted ticket borders.', paperHeight: SHEET.tall, font: `900 43px ${sans}`, margin: 87, gap: 18, border: ticket },
+  { id: 'proof', name: 'Studio Proof', category: 'strips', description: 'Wide margins with discreet proof numbers.', paperHeight: SHEET.tall, font: `32px ${serif}`, margin: 104, gap: 29, border: proof },
+  { id: 'news', name: 'Newspaper Column', category: 'strips', description: 'A newspaper masthead and four numbered figures.', paperHeight: SHEET.tall, font: `900 47px ${serif}`, margin: 74, gap: 24, border: column },
+  { id: 'contact', name: 'Contact Sheet', category: 'grids', description: 'Four frames in a compact two-by-two grid.', paperHeight: SHEET.short, font: `bold 34px ${mono}`, margin: 36, gap: 25, border: contact, columns: 2 },
+  { id: 'ledger', name: 'Postal Ledger', category: 'strips', description: 'Numbered entries and fine ledger rules.', paperHeight: SHEET.tall, font: `bold 38px ${mono}`, margin: 96, gap: 22, border: ledger },
+  { id: 'darkroom', name: 'Darkroom Notes', category: 'grids', description: 'A short grid with negative numbers and darkroom markings.', paperHeight: SHEET.short, font: `italic bold 38px ${serif}`, margin: 45, gap: 31, border: darkroom, columns: 2 },
+  { id: 'gala', name: 'Gala Program', category: 'event', description: 'An evening-program title and Roman-numeral panels.', paperHeight: SHEET.tall, font: `italic bold 46px ${serif}`, margin: 96, gap: 23, border: gala },
+  { id: 'date', name: 'Date Card', category: 'event', description: 'A date-first headline above a compact four-photo grid.', paperHeight: SHEET.short, font: `bold 40px ${sans}`, margin: 37, gap: 28, border: dateCard, columns: 2 },
 ];
 
 export function receiptHeight(frame) {
-  return frame?.columns === 2 ? SHEET.short : SHEET.tall;
+  return frame?.paperHeight ?? SHEET.tall;
 }
 
 export function dither(ctx, x, y, width, height, contrast) {
@@ -131,8 +161,19 @@ function header(ctx, frame, event, date) {
     ctx.strokeRect(28, 24, 520, 81);
   }
 
-  text(ctx, event, 288, 59, frame.id === 'stamp' ? 398 : 500, frame.font);
-  text(ctx, date, 288, 93, 410, `17px ${mono}`);
+  if (frame.id === 'gala') {
+    rule(ctx, 106, 20, 364);
+    rule(ctx, 153, 24, 270);
+    rule(ctx, 106, 70, 364);
+  } else if (frame.id === 'ledger' || frame.id === 'darkroom') {
+    rule(ctx, 32, 104, 512, frame.id === 'ledger' ? [4, 5] : []);
+  } else if (frame.id === 'date') {
+    rule(ctx, 33, 74, 510);
+  }
+
+  const dateFirst = frame.id === 'date';
+  text(ctx, dateFirst ? date : event, 288, 59, frame.id === 'stamp' ? 398 : 500, frame.font);
+  text(ctx, dateFirst ? event : date, 288, 93, dateFirst ? 510 : 410, `17px ${mono}`);
 
   if (frame.id === 'stamp') {
     ctx.save();

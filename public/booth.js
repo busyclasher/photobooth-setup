@@ -7,15 +7,19 @@ const receipt = byId('receipt');
 const status = byId('status');
 const printStatus = byId('print-status');
 const settingsDialog = byId('settings');
-const frames = byId('frames');
-const frameList = byId('frame-list');
+const gallery = byId('gallery');
+const galleryCards = byId('gallery-cards');
+const galleryPreview = byId('gallery-canvas');
+const galleryFilters = gallery.querySelector('.frame-filters');
+const changeFrame = byId('change-frame');
 const available = byId('available-frames');
 const printButton = byId('print-button');
 const download = byId('download');
 const allFrames = templates.map(frame => frame.id);
+const templateById = new Map(templates.map(frame => [frame.id, frame]));
 const defaultSettings = {
   event: 'Receipt Booth', footer: '', frame: 'stamp', frames: allFrames,
-  camera: '', seconds: 3, contrast: 1.1, demo: false,
+  frameOrder: allFrames, camera: '', seconds: 3, contrast: 1.1, demo: false,
 };
 const photoWidth = 640;
 const photoHeight = 400;
@@ -23,13 +27,22 @@ const printPreview = byId('print-receipt');
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
 let config = { ...defaultSettings };
+let savedSettings;
 try {
-  config = { ...config, ...JSON.parse(localStorage.getItem('receipt-booth-settings')) };
+  savedSettings = JSON.parse(localStorage.getItem('receipt-booth-settings'));
+  config = { ...config, ...savedSettings };
 } catch {
   // The booth still works if browser storage is unavailable.
 }
-config.frames = allFrames.filter(id => Array.isArray(config.frames) && config.frames.includes(id));
-if (!config.frames.length) config.frames = allFrames;
+const originalFrames = ['stamp', 'film', 'ticket', 'proof', 'news', 'contact'];
+const savedFrames = Array.isArray(config.frames) ? config.frames : allFrames;
+config.frameOrder = [...new Set([
+  ...(Array.isArray(config.frameOrder) ? config.frameOrder.filter(id => templateById.has(id)) : []),
+  ...allFrames,
+])];
+const enableAll = !savedSettings?.frameOrder && originalFrames.every(id => savedFrames.includes(id)) && savedFrames.length === originalFrames.length;
+config.frames = config.frameOrder.filter(id => enableAll || savedFrames.includes(id));
+if (!config.frames.length) config.frames = config.frameOrder;
 if (!config.frames.includes(config.frame)) config.frame = config.frames[0];
 
 let printer = { directPrint: false, width: SHEET.width };
@@ -39,14 +52,24 @@ let session = 0;
 let sessionDate;
 let calibration = false;
 let printing = false;
-let queued = false;
+const queuedFrames = new Set();
+let activeFrame;
+let galleryFrom;
+let galleryChoice;
+let galleryFilter = 'all';
+let galleryPortraits = [];
+let galleryVisit = 0;
+let galleryObserver;
+const sampleThumbnails = new Map();
+const sessionThumbnails = new Map();
 let stage = 'welcome';
 let lastAction = Date.now();
 let demoPhotos;
 
 function show(next) {
+  if (stage === 'gallery' && next !== stage) clearGallery();
   stage = next;
-  for (const panel of ['welcome', 'capture', 'review']) byId(panel).hidden = panel !== next;
+  for (const panel of ['welcome', 'gallery', 'capture', 'review']) byId(panel).hidden = panel !== next;
   byId('settings-button').hidden = next !== 'welcome';
   status.textContent = '';
   printStatus.textContent = '';
@@ -64,8 +87,9 @@ function clearSession() {
   stopCamera();
   photos = [];
   calibration = false;
-  queued = false;
-  frameList.replaceChildren();
+  queuedFrames.clear();
+  activeFrame = undefined;
+  sessionThumbnails.clear();
   receipt.width = 1;
   printPreview.width = 1;
   download.removeAttribute('href');
@@ -119,8 +143,9 @@ function cameraPhoto() {
   return canvas;
 }
 
-async function start() {
+async function start(frame = config.frame) {
   clearSession();
+  activeFrame = config.frames.includes(frame) ? frame : config.frames[0];
   const current = session;
   sessionDate = dateFormat.format(new Date());
   show('capture');
@@ -182,8 +207,7 @@ async function start() {
 }
 
 function selectedFrame() {
-  const id = frameList.querySelector(':checked')?.value || config.frame;
-  return templates.find(frame => frame.id === id) || templates[0];
+  return templateById.get(activeFrame || config.frame);
 }
 
 function render(canvas, frame, scale = 1, thermal = false) {
@@ -203,48 +227,175 @@ function prepareDownload() {
   download.download = calibration ? 'calibration-strip.png' : `photo-receipt-${frame.id}.png`;
 }
 
-function buildFramePicker() {
-  const visible = templates.filter(frame => config.frames.includes(frame.id));
-  frameList.replaceChildren(...visible.map(frame => {
-    const label = document.createElement('label');
-    label.className = 'frame-card';
-    const input = Object.assign(document.createElement('input'), {
-      type: 'radio', name: 'frame', value: frame.id, checked: frame.id === config.frame,
-    });
-    input.setAttribute('aria-label', frame.name);
-    const thumbnail = document.createElement('canvas');
-    thumbnail.setAttribute('aria-hidden', 'true');
-    render(thumbnail, frame, .25);
-    const title = document.createElement('span');
-    title.textContent = frame.name;
-    const selected = document.createElement('span');
-    selected.className = 'selected';
-    selected.textContent = '✓ Selected';
-    selected.setAttribute('aria-hidden', 'true');
-    label.append(thumbnail, title, selected, input);
-    return label;
-  }));
+function clearGallery() {
+  galleryVisit++;
+  galleryObserver?.disconnect();
+  galleryCards.replaceChildren();
+  galleryPortraits = [];
+  galleryPreview.width = 1;
 }
 
-function showReview() {
+function matchingFrames() {
+  const enabled = config.frames.map(id => templateById.get(id));
+  if (galleryFilter === 'all') return enabled;
+  if (galleryFilter === 'event') return enabled.filter(frame => frame.category === 'event');
+  const paperHeight = galleryFilter === 'grids' ? SHEET.short : SHEET.tall;
+  return enabled.filter(frame => frame.paperHeight === paperHeight);
+}
+
+function renderGalleryCanvas(canvas, frame, portraits, width) {
+  const scale = width / printer.width;
+  renderReceipt(canvas, {
+    frame, photos: portraits, event: config.event, footer: config.footer,
+    date: galleryFrom === 'review' ? sessionDate : dateFormat.format(new Date()),
+    width, height: Math.round(frame.paperHeight * scale),
+  });
+}
+
+function selectGalleryFrame(frame, portraits) {
+  galleryChoice = frame.id;
+  byId('gallery-frame-name').textContent = frame.name;
+  byId('gallery-description').textContent = frame.description;
+  galleryPreview.setAttribute('aria-label', `${frame.name} frame preview`);
+  renderGalleryCanvas(galleryPreview, frame, portraits, 384);
+
+  for (const card of galleryCards.children) {
+    card.setAttribute('aria-pressed', String(card.dataset.frame === frame.id));
+  }
+}
+
+function showGalleryCards(portraits) {
+  galleryObserver?.disconnect();
+  const visible = matchingFrames();
+  byId('gallery-empty').hidden = visible.length > 0;
+  byId('gallery-detail').hidden = visible.length === 0;
+  const cache = galleryFrom === 'review' ? sessionThumbnails : sampleThumbnails;
+  const visit = galleryVisit;
+  const makeThumbnail = card => {
+    if (visit !== galleryVisit || !card.isConnected) return;
+    const id = card.dataset.frame;
+    let thumbnail = cache.get(id);
+    if (!thumbnail) {
+      thumbnail = document.createElement('canvas');
+      thumbnail.setAttribute('aria-hidden', 'true');
+      renderGalleryCanvas(thumbnail, templateById.get(id), portraits, 128);
+      // Cache only real portraits. Placeholder art can be replaced after loading.
+      if (portraits.length) cache.set(id, thumbnail);
+    }
+    card.querySelector('.card-paper').replaceChildren(thumbnail);
+  };
+  const cards = visible.map(frame => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'gallery-card';
+    card.dataset.frame = frame.id;
+    const paper = document.createElement('span');
+    paper.className = 'card-paper';
+    const name = document.createElement('span');
+    name.textContent = frame.name;
+    const selection = document.createElement('span');
+    selection.className = 'card-selected';
+    selection.textContent = '✓ Selected';
+    selection.setAttribute('aria-hidden', 'true');
+    card.append(paper, name, selection);
+    card.onclick = () => selectGalleryFrame(frame, portraits);
+    return card;
+  });
+  galleryCards.replaceChildren(...cards);
+
+  if (typeof IntersectionObserver === 'function') {
+    galleryObserver = new IntersectionObserver((entries, observer) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        makeThumbnail(entry.target);
+        observer.unobserve(entry.target);
+      }
+    }, { rootMargin: '140px' });
+    cards.forEach(card => galleryObserver.observe(card));
+  } else {
+    cards.forEach(makeThumbnail);
+  }
+
+  const frame = visible.find(frame => frame.id === galleryChoice) || visible[0];
+  if (frame) selectGalleryFrame(frame, portraits);
+}
+
+async function openGallery(from) {
+  galleryFrom = from;
+  galleryChoice = from === 'review' ? selectedFrame().id : config.frame;
+  galleryFilter = 'all';
+  for (const filter of galleryFilters.querySelectorAll('button')) {
+    filter.setAttribute('aria-pressed', String(filter.dataset.category === 'all'));
+  }
+  show('gallery');
+  byId('gallery-title').focus();
+  const visit = ++galleryVisit;
+  galleryPortraits = from === 'review' ? photos : [];
+  byId('gallery-message').textContent = from === 'welcome' ? 'Loading frame previews…' : '';
+  showGalleryCards(galleryPortraits);
+  if (from === 'review') return;
+  try {
+    const samples = await getDemoPhotos();
+    if (visit !== galleryVisit) return;
+    galleryPortraits = samples;
+    byId('gallery-message').textContent = '';
+    const focusedFrame = document.activeElement?.dataset.frame;
+    showGalleryCards(samples);
+    if (focusedFrame) galleryCards.querySelector(`[data-frame="${focusedFrame}"]`)?.focus();
+  } catch {
+    if (visit === galleryVisit) byId('gallery-message').textContent = 'Sample photos unavailable. You can still choose a frame.';
+  }
+}
+
+function finishGallery(useFrame) {
+  if (galleryFrom === 'review') {
+    if (useFrame) activeFrame = galleryChoice;
+    showReview(changeFrame);
+  } else if (useFrame) {
+    start(galleryChoice);
+  } else {
+    show('welcome');
+    byId('browse-frames').focus();
+  }
+}
+
+galleryFilters.onclick = event => {
+  const filter = event.target.closest('button[data-category]');
+  if (!filter) return;
+  galleryFilter = filter.dataset.category;
+  for (const button of galleryFilters.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button === filter));
+  }
+  showGalleryCards(galleryPortraits);
+};
+byId('browse-frames').onclick = () => openGallery('welcome');
+changeFrame.onclick = () => openGallery('review');
+byId('gallery-back').onclick = () => finishGallery(false);
+byId('use-frame').onclick = () => finishGallery(true);
+
+function printKey() {
+  return calibration ? 'calibration' : selectedFrame().id;
+}
+
+function showReview(focusTarget) {
   show('review');
-  byId('review-title').textContent = calibration ? 'Calibration strip' : 'Choose your frame';
-  byId('review-hint').hidden = calibration;
-  frames.hidden = calibration;
+  byId('review-title').textContent = calibration ? 'Calibration strip' : 'Your receipt';
+  byId('review-hint').textContent = calibration ? '' : selectedFrame().name;
+  changeFrame.hidden = calibration;
+  changeFrame.disabled = printing;
   byId('retake').hidden = calibration;
-  if (!calibration) buildFramePicker();
   printButton.textContent = printer.directPrint ? 'Print receipt' : 'Print…';
-  printButton.disabled = false;
-  frames.disabled = false;
+  printButton.disabled = printing || queuedFrames.has(printKey());
   prepareDownload();
-  (frameList.querySelector(':checked') || printButton).focus();
+  (focusTarget || (calibration ? printButton : changeFrame)).focus();
 }
 
 async function print() {
-  if (printing || queued || stage !== 'review') return;
+  const key = printKey();
+  if (printing || queuedFrames.has(key) || stage !== 'review') return;
   printing = true;
   printButton.disabled = true;
-  frames.disabled = true;
+  changeFrame.disabled = true;
   const current = session;
   const frame = selectedFrame();
   try {
@@ -265,24 +416,25 @@ async function print() {
     });
     if (!response.ok) throw new Error((await response.json()).error);
     if (current === session) {
-      queued = true;
+      queuedFrames.add(key);
       printStatus.textContent = 'Receipt queued. Check the printer for your strip.';
     }
   } catch (error) {
     if (current === session) printStatus.textContent = `Print failed. ${error.message}`;
   } finally {
     printing = false;
-    printButton.disabled = queued;
-    frames.disabled = queued;
+    printButton.disabled = queuedFrames.has(printKey());
+    changeFrame.disabled = false;
     lastAction = Date.now();
   }
 }
 
 function applySettings() {
+  sampleThumbnails.clear();
   byId('event-heading').textContent = config.event;
   byId('printer-status').textContent = printer.directPrint ? 'Local printer queue configured' : 'Printing uses your browser’s print dialog';
   const sample = byId('sample-receipt');
-  const frame = templates.find(template => template.id === config.frame);
+  const frame = templateById.get(config.frame);
   getDemoPhotos().then(portraits => renderReceipt(sample, {
     frame, photos: portraits, event: config.event, footer: config.footer, date: dateFormat.format(new Date()),
     width: 288, height: receiptHeight(frame) / 2,
@@ -295,11 +447,57 @@ function updateDefaultFrame() {
   const checked = [...available.querySelectorAll(':checked')];
   available.querySelector('input').setCustomValidity(checked.length ? '' : 'Choose at least one frame.');
   choice.replaceChildren(...checked.map(input => {
-    const frame = templates.find(template => template.id === input.value);
+    const frame = templateById.get(input.value);
     return new Option(frame.name, frame.id);
   }));
   if (checked.some(input => input.value === current)) choice.value = current;
 }
+
+function updateOrderButtons() {
+  const rows = [...available.children];
+  rows.forEach((row, index) => {
+    row.querySelector('[data-move="up"]').disabled = index === 0;
+    row.querySelector('[data-move="down"]').disabled = index === rows.length - 1;
+  });
+}
+
+function buildFrameSettings() {
+  available.replaceChildren(...config.frameOrder.map(id => {
+    const frame = templateById.get(id);
+    const row = document.createElement('li');
+    row.dataset.frame = id;
+    const label = document.createElement('label');
+    label.className = 'check';
+    label.append(Object.assign(document.createElement('input'), {
+      type: 'checkbox', value: id, checked: config.frames.includes(id),
+    }), frame.name);
+    row.append(label);
+
+    for (const direction of ['up', 'down']) {
+      const move = document.createElement('button');
+      move.type = 'button';
+      move.dataset.move = direction;
+      move.setAttribute('aria-label', `Move ${frame.name} ${direction}`);
+      move.textContent = direction === 'up' ? '↑' : '↓';
+      row.append(move);
+    }
+    return row;
+  }));
+  updateOrderButtons();
+  updateDefaultFrame();
+  byId('default-frame').value = config.frame;
+}
+
+available.onclick = event => {
+  const button = event.target.closest('button[data-move]');
+  if (!button) return;
+  const row = button.closest('li');
+  if (button.dataset.move === 'up') row.previousElementSibling?.before(row);
+  else row.nextElementSibling?.after(row);
+  updateOrderButtons();
+  updateDefaultFrame();
+  (button.disabled ? row.querySelector('button:not(:disabled)') : button).focus();
+};
 
 byId('settings-button').onclick = async () => {
   byId('event-name').value = config.event;
@@ -307,16 +505,7 @@ byId('settings-button').onclick = async () => {
   byId('seconds').value = config.seconds;
   byId('contrast').value = config.contrast;
   byId('demo').checked = config.demo;
-  available.replaceChildren(...templates.map(frame => {
-    const label = document.createElement('label');
-    label.className = 'check';
-    label.append(Object.assign(document.createElement('input'), {
-      type: 'checkbox', value: frame.id, checked: config.frames.includes(frame.id),
-    }), frame.name);
-    return label;
-  }));
-  updateDefaultFrame();
-  byId('default-frame').value = config.frame;
+  buildFrameSettings();
   const camera = byId('camera-choice');
   camera.replaceChildren(new Option('System default', ''));
   if (config.camera) camera.add(new Option('Previously selected camera', config.camera));
@@ -348,6 +537,7 @@ settingsDialog.addEventListener('close', () => {
     footer: byId('event-footer').value.trim(),
     frames: [...available.querySelectorAll(':checked')].map(input => input.value),
     frame: byId('default-frame').value,
+    frameOrder: [...available.children].map(row => row.dataset.frame),
     camera: byId('camera-choice').value,
     seconds: Number(byId('seconds').value),
     contrast: Number(byId('contrast').value),
@@ -366,15 +556,16 @@ byId('calibrate').onclick = async () => {
   photos = samples.slice(0, 1);
   showReview();
 };
-for (const id of ['start', 'retake']) byId(id).onclick = start;
+byId('start').onclick = () => start();
+byId('retake').onclick = () => start(selectedFrame().id);
 for (const id of ['cancel', 'done']) byId(id).onclick = reset;
-frames.onchange = prepareDownload;
 printButton.onclick = print;
 for (const event of ['pointerdown', 'keydown', 'wheel']) {
   document.addEventListener(event, () => { lastAction = Date.now(); }, { passive: true });
 }
 setInterval(() => {
-  if (stage === 'review' && !printing && Date.now() - lastAction > 120000) reset();
+  const guestReview = stage === 'review' || (stage === 'gallery' && galleryFrom === 'review');
+  if (guestReview && !printing && Date.now() - lastAction > 120000) reset();
 }, 1000);
 applySettings();
 
